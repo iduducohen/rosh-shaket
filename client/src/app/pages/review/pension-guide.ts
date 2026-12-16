@@ -1,3 +1,7 @@
+import { fundKey } from '../../core/pension-deposits';
+import { companiesInYear } from '../../core/product-summary';
+import { ReviewDocumentMeta } from '../../core/review.models';
+
 /** The company site of a fund, by the name a payslip prints it with (first word). Sites change: this is a starting point. */
 export interface FundSite {
   /** The company word as a payslip and a report print it. */
@@ -90,3 +94,20 @@ export const PENSION_GUIDE = {
   note:
     'אם לא בטוחים באיזו חברה הקופה — התחילו באיתור החסכונות של משרד האוצר. התפריטים באפליקציות משתנים, אבל החיפוש הוא תמיד: אזור אישי → דוחות. דוח הפקדות אפשר להזמין בכל עת במהלך השנה. הדוח השנתי המפורט מופק רק אחרי שהשנה מסתיימת.'
 } as const;
+
+/** The sites of the funds this year's payslips name for the product of a report. */
+export function fundSitesFor(
+  documents: readonly ReviewDocumentMeta[],
+  year: number,
+  key: string
+): Array<{ name: string; url: string }> {
+  const product = key === 'pension_managers' ? 'managers' : key === 'pension_study' ? 'study' : 'pension';
+  const companies = companiesInYear(documents, year)[product];
+  const sites: Array<{ name: string; url: string }> = [];
+  for (const company of companies) {
+    const word = fundKey(company);
+    const site = FUND_SITES.find(s => s.key === word || (word.length >= 3 && (s.key.startsWith(word) || word.startsWith(s.key))));
+    if (site && !sites.some(x => x.url === site.url)) sites.push({ name: site.name, url: site.url });
+  }
+  return sites;
+}

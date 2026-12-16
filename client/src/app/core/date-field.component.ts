@@ -2,8 +2,7 @@ import { Component, ElementRef, EmbeddedViewRef, HostListener, OnDestroy, Templa
 import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { calendarOutline } from 'ionicons/icons';
-
-const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+import { HEBREW_MONTH_NAMES as MONTHS } from './hebrew-months';
 const WEEKDAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
 
 interface DayCell {

@@ -1,3 +1,4 @@
+import { HEBREW_MONTHS as MONTH_LABELS } from './hebrew-months';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError } from 'rxjs';
 import { Injectable, inject, signal } from '@angular/core';
@@ -52,11 +53,6 @@ export function typeMismatchMessage(expected: string, local: PdfDocHint | null):
 /** Form 106 is a single yearly summary, so a year has at most one. */
 export const SECOND_FORM106_MSG =
   'לשנה הזו כבר יש טופס 106 — יש רק אחד בשנה. כדי להחליף אותו, מחקו את הקיים או השתמשו ב«החלפת קובץ».';
-
-const MONTH_LABELS = [
-  '', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני',
-  'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'
-];
 
 @Injectable({ providedIn: 'root' })
 export class DocumentValidationService {

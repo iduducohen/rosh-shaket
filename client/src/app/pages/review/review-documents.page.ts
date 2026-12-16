@@ -11,146 +11,28 @@ import {
   closeOutline, cloudUploadOutline, createOutline, trashOutline,
   downloadOutline, clipboardOutline, printOutline, eyeOutline
 } from 'ionicons/icons';
+import { HEBREW_MONTH_NAMES } from '../../core/hebrew-months';
 import { DOC_CHECKLIST, PENSION_COVERAGE_KEYS, PensionKind, ReviewDocumentMeta, coverageKeyOf } from '../../core/review.models';
-import { companiesInYear, productsInYear } from '../../core/product-summary';
-import { fundKey } from '../../core/pension-deposits';
 import { ReviewStore } from '../../core/review.store';
 import { DocumentValidationService, SECOND_FORM106_MSG } from '../../core/document-validation.service';
 import { ReviewDocumentFilesService } from '../../core/review-document-files.service';
 import { ReviewStepNavComponent } from './review-step-nav.component';
-import { FUND_SITES, GUIDE_TITLES, PENSION_GUIDE } from './pension-guide';
+import { GUIDE_TITLES, PENSION_GUIDE, fundSitesFor } from './pension-guide';
+import {
+  CORE_TYPES, CoverageFacts, YearGap, buildExportRows as coverageExportRows, buildShareText as coverageShareText,
+  buildYearGaps, catalogEntry, coverageMeta as coverageMetaLabel, coverageRows as coverageRowsOf,
+  coverageState as coverageStateOf, documentFixHint, employmentMonthsInYear, employmentYears,
+  groupYearDocuments, hasCountedPayslip, laterReason as laterReasonOf, manualPayslipMonthIssue,
+  payslipMonthMeta as payslipMonthMetaLabel, requiredTypes, slotWaived,
+  statusBoxTitle as statusBoxTitleOf, typesPresentInYear, yearCubeLabel as yearCubeLabelOf
+} from './document-coverage';
+import { CHECKING_LINES, PHOTO_TIPS, PENSION_KINDS, partitionUploads, rejectedUploadMessage, uploadRejection } from './document-upload';
 import { ReadingProblemsComponent } from '../../core/reading-problems.component';
 import { UpgradeNoticeComponent } from '../../core/upgrade-notice.component';
 import { findReadingProblems } from '../../core/reading-problems';
 import { verifiedYears } from '../../core/annual-reconcile';
 
-/** Basic yearly coverage — not every document type in the catalog. */
-const CORE_TYPES = [
-  {
-    key: 'payslip',
-    label: 'תלושי שכר',
-    where: 'מהמעסיק או מאפליקציית השכר / פורטל העובדים.'
-  },
-  {
-    key: 'form106',
-    label: 'טופס 106',
-    where: 'מהמעסיק — בדרך כלל בסוף שנת מס או בתחילת השנה שאחריה (סיכום שנתי של שכר וניכויים).'
-  },
-  {
-    key: 'pension_deposits',
-    label: 'דוח הפקדות',
-    where: 'דוח שמזמינים מהקופה או מחברת הביטוח, עם סכום לכל חודש. הר הכסף והר הביטוח רק מראים מי הקופות.'
-  },
-  {
-    key: 'pension_annual',
-    label: 'דוח שנתי מפורט לעמיתים',
-    where: 'מהאזור האישי בקופה או בחברת הביטוח. כולל הפקדות לפי חודש, יתרה, דמי ניהול ותשואה.'
-  }
-] as const;
-
-/** Reports a year needs besides those: only when the payslips of that year show the product. */
-const EXTRA_TYPES = [
-  {
-    key: 'pension_managers',
-    label: 'דוח ביטוח מנהלים',
-    where: 'מחברת הביטוח: דוח שנתי או דוח הפקדות של הפוליסה, עם סכום לכל חודש. מופיע כאן כי בתלושים יש הפרשה לביטוח מנהלים.'
-  },
-  {
-    key: 'pension_study',
-    label: 'דוח קרן השתלמות',
-    where: 'מקרן ההשתלמות: דוח שנתי או דוח הפקדות, עם סכום לכל חודש. מופיע כאן כי בתלושים יש הפרשה לקרן השתלמות.'
-  }
-] as const;
-
-/** Rotating lines under the progress bar while a batch is checked; they only say things that are true. */
-const CHECKING_LINES = [
-  'קוראים את הטקסט במסמך…',
-  'מזהים אם זה תלוש, טופס 106 או דוח פנסיה…',
-  'מאתרים את השנה והחודש…',
-  'מחלצים שכר, הפרשות לקופות וימי חופשה…',
-  'בתלוש, החודש מתמלא לבד. אין צורך לבחור אותו.',
-  'אם משהו לא תואם, נציג את זה מיד אחרי הבדיקה.',
-  'קובץ שכבר הועלה לא נשמר פעמיים.'
-] as const;
-
 type BatchState = 'wait' | 'now' | 'done' | 'skip';
-
-/** How to photograph a page so it can be read. Shown under the upload area, and opened after a poor photo. */
-const PHOTO_TIPS = [
-  'עדיף להעלות PDF: מהמעסיק, מאפליקציית השכר או מהאזור האישי בקופה. הוא תמיד חד.',
-  'מניחים את הדף שטוח על שולחן, בלי קפלים, וכל הדף נכנס לתמונה כולל הפינות.',
-  'מצלמים באור יום או באור אחיד, בלי פלאש ובלי צל של היד או של הטלפון.',
-  'מחזיקים את הטלפון ישר מעל הדף ולא באלכסון, ומחכים שהמיקוד יתייצב לפני הצילום.',
-  'בודקים בתצוגה שאפשר לקרוא את הסכומים. אם צריך לקרב כדי לראות אותם, צלמו שוב.',
-  'תלוש או דוח של כמה עמודים: מצלמים כל עמוד בנפרד, או סורקים לקובץ אחד.'
-] as const;
-
-/** The two reports that show what actually reached the fund. Both are checked the same way. */
-const PENSION_KINDS = [
-  {
-    key: 'annual',
-    title: 'דוח שנתי מפורט לעמיתים',
-    what: 'נשלח או זמין מהקופה פעם בשנה. כולל הפקדות לפי חודש משכורת, יתרה, דמי ניהול ותשואה.',
-    steps: [
-      'היכנסו לאזור האישי באתר או באפליקציה של הקופה או חברת הביטוח.',
-      'חפשו «דוחות» או «דוח שנתי» ובחרו «דוח שנתי מפורט לעמיתים».',
-      'בחרו את השנה הזו והורידו את הדוח כ-PDF.',
-      'ודאו שיש בו טבלת הפקדות עם חודש משכורת לכל שורה.'
-    ],
-    note: 'יש כמה קופות? מעלים דוח נפרד לכל קופה. שמות התפריטים משתנים בין הקופות.'
-  },
-  {
-    key: 'deposits',
-    title: 'דוח הפקדות מהקופה (דרך הר הכסף)',
-    what: 'הר הכסף מראה אילו קופות יש לכם. את דוח ההפקדות עצמו מזמינים מכל קופה.',
-    steps: [
-      'בהר הכסף (איתור חסכונות) מקבלים רשימה של גופים עם פרטי קשר, בלי סכומים. את הרשימה הזו לא מעלים.',
-      'ברשימה, חפשו גופים בסוג מוצר «פעילה». אלה הקופות שמופקד אליהן כסף.',
-      'אצל כל גוף כזה היכנסו לאזור האישי, או פנו אליו בדוא"ל או בטלפון מהטבלה, ובקשו דוח הפקדות לתקופת העבודה.',
-      'ביטוח מנהלים? בהר הביטוח רואים רק את הפוליסה והחברה. את דוח ההפקדות מזמינים מחברת הביטוח.',
-      'הורידו את הדוח כ-PDF והעלו אותו כאן. כמה קופות פעילות? דוח נפרד לכל אחת.'
-    ],
-    note: 'אפשר להזמין דוח הפקדות בכל חלק של השנה, גם לפני שהשנה הסתיימה. הפקדות של החודשיים האחרונים יכולות עוד לא להופיע בו, כי הן נקלטות באיחור, וזה תקין. מסך התוצאות של הר הכסף ומסך הפוליסות של הר הביטוח אינם דוח הפקדות. דוח שמציג יתרות בלבד גם לא מספיק, כי צריך בו סכום לכל חודש.'
-  },
-  {
-    key: 'managers',
-    title: 'דוח ביטוח מנהלים',
-    what: 'דוח מחברת הביטוח על הפוליסה: הפקדות לפי חודש, יתרה ודמי ניהול.',
-    steps: [
-      'בתלוש מופיעה הפרשה לביטוח מנהלים (למשל «מגדל ביט»). זו הפוליסה שהדוח שלה נדרש.',
-      'היכנסו לאזור האישי בחברת הביטוח, או פנו אליה, ובקשו דוח שנתי או דוח הפקדות לפוליסה.',
-      'ודאו שיש בו סכום לכל חודש.',
-      'הורידו את הדוח כ-PDF והעלו אותו כאן.'
-    ],
-    note: 'ביטוח מנהלים ופנסיה באותה חברה (למשל מגדל) הם שני דוחות נפרדים. הר הביטוח רק מראה שהפוליסה קיימת, ולא את ההפקדות.'
-  },
-  {
-    key: 'study',
-    title: 'דוח קרן השתלמות',
-    what: 'דוח מקרן ההשתלמות: הפקדות לפי חודש, של העובד ושל המעסיק, ויתרה.',
-    steps: [
-      'בתלוש מופיעה הפרשה לקרן השתלמות (למשל «מור קה"ש»).',
-      'היכנסו לאזור האישי בקרן ההשתלמות, או פנו אליה, ובקשו דוח שנתי או דוח הפקדות.',
-      'ודאו שיש בו סכום לכל חודש, גם של העובד וגם של המעסיק.',
-      'הורידו את הדוח כ-PDF והעלו אותו כאן.'
-    ],
-    note: 'קרן השתלמות אינה חלק מהפנסיה, והדוח שלה נפרד.'
-  }
-] as const;
-
-const ALLOWED_EXT = /\.(pdf|png|jpe?g|webp|heic)$/i;
-const ALLOWED_MIME = /^(application\/pdf|image\/)/i;
-
-interface YearGap {
-  year: number;
-  missing: { key: string; label: string }[];
-  have: { key: string; label: string }[];
-  waived: { key: string; label: string }[];
-  /** Year-end documents that are not issued yet: not missing, just not available. */
-  later: { key: string; label: string }[];
-  ok: boolean;
-  hasWaivers: boolean;
-}
 
 @Component({
   selector: 'app-review-documents',
@@ -1176,23 +1058,19 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
 
   /** The reports a year needs: the core ones, and one for managers insurance or a study fund when its payslips show them. */
   typesFor(year: number): Array<{ key: string; label: string; where: string }> {
-    const found = productsInYear(this.store.review()?.documents ?? [], year);
-    return [
-      ...CORE_TYPES,
-      ...EXTRA_TYPES.filter(t => (t.key === 'pension_managers' ? found.managers : found.study))
-    ];
+    return requiredTypes(this.store.review()?.documents ?? [], year);
   }
 
-  /** The pension-side report rows of a year, for the written summary and the table. */
-  private pensionRowsFor(year: number): Array<readonly [string, string]> {
-    const shortLabels: Record<string, string> = {
-      pension_annual: 'דוח שנתי מפורט',
-      pension_deposits: 'דוח הפקדות',
-      pension_managers: 'דוח ביטוח מנהלים',
-      pension_study: 'דוח קרן השתלמות'
+  private facts(): CoverageFacts {
+    const r = this.store.review();
+    return {
+      documents: r?.documents ?? [],
+      period: r?.period,
+      waivers: r?.documentWaivers ?? [],
+      today: new Date()
     };
-    return this.typesFor(year).filter(t => t.key.startsWith('pension_')).map(t => [t.key, shortLabels[t.key] ?? t.label] as const);
   }
+
   /** Hover tooltips only in browser — native Capacitor uses aria-label only. */
   readonly showTooltips = !Capacitor.isNativePlatform();
 
@@ -1224,7 +1102,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   selectedText(): string {
     const kind = this.pensionKindFor(this.docType);
     if (kind) return kind.what;
-    return [...CORE_TYPES, ...EXTRA_TYPES].find(t => t.key === this.docType)?.where ?? '';
+    return catalogEntry(this.docType)?.where ?? '';
   }
 
   /** The guidance for the pension chip that is selected. */
@@ -1254,15 +1132,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
 
   /** The sites of the funds this year payslips show for the product of a report. */
   fundLinks(year: number, key: string): Array<{ name: string; url: string }> {
-    const product = key === 'pension_managers' ? 'managers' : key === 'pension_study' ? 'study' : 'pension';
-    const companies = companiesInYear(this.store.review()?.documents ?? [], year)[product];
-    const sites: Array<{ name: string; url: string }> = [];
-    for (const company of companies) {
-      const word = fundKey(company);
-      const site = FUND_SITES.find(s => s.key === word || (word.length >= 3 && (s.key.startsWith(word) || word.startsWith(s.key))));
-      if (site && !sites.some(x => x.url === site.url)) sites.push({ name: site.name, url: site.url });
-    }
-    return sites;
+    return fundSitesFor(this.store.review()?.documents ?? [], year, key);
   }
 
   guideSites(): Array<{ name: string; url: string }> {
@@ -1275,12 +1145,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   uploadMonth: number | null = null;
   renameName = '';
   pendingFiles: File[] = [];
-  readonly monthOptions = [
-    { value: 1, label: 'ינואר' }, { value: 2, label: 'פברואר' }, { value: 3, label: 'מרץ' },
-    { value: 4, label: 'אפריל' }, { value: 5, label: 'מאי' }, { value: 6, label: 'יוני' },
-    { value: 7, label: 'יולי' }, { value: 8, label: 'אוגוסט' }, { value: 9, label: 'ספטמבר' },
-    { value: 10, label: 'אוקטובר' }, { value: 11, label: 'נובמבר' }, { value: 12, label: 'דצמבר' }
-  ];
+  readonly monthOptions = HEBREW_MONTH_NAMES.map((label, index) => ({ value: index + 1, label }));
 
   constructor() {
     addIcons({
@@ -1317,35 +1182,9 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
     if (this.signedIn() && this.validation.paywall() === 'signin') this.validation.paywall.set(null);
   }
 
-  readonly periodYears = computed(() => {
-    const p = this.store.review()?.period;
-    if (!p?.startDate || !p?.endDate) return [] as number[];
-    const a = Number(String(p.startDate).slice(0, 4));
-    const b = Number(String(p.endDate).slice(0, 4));
-    if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) return [];
-    const years: number[] = [];
-    for (let y = a; y <= b; y++) years.push(y);
-    return years;
-  });
+  readonly periodYears = computed(() => employmentYears(this.store.review()?.period));
 
-  readonly yearGaps = computed((): YearGap[] => {
-    return this.periodYears().map(year => {
-      const rows = this.coverageRows(year);
-      const missing = rows.filter(r => r.state === 'miss').map(r => ({ key: r.key, label: r.label }));
-      const have = rows.filter(r => r.state === 'have').map(r => ({ key: r.key, label: r.label }));
-      const waived = rows.filter(r => r.state === 'waived').map(r => ({ key: r.key, label: r.label }));
-      const later = rows.filter(r => r.state === 'later').map(r => ({ key: r.key, label: r.label }));
-      return {
-        year,
-        missing,
-        have,
-        waived,
-        later,
-        ok: missing.length === 0,
-        hasWaivers: waived.length > 0
-      };
-    });
-  });
+  readonly yearGaps = computed((): YearGap[] => buildYearGaps(this.facts()));
 
   @HostListener('document:keydown.escape')
   onEsc(): void {
@@ -1372,92 +1211,39 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   }
 
   yearCubeLabel(g: YearGap): string {
-    if (!g.ok) return `${g.missing.length} חסרים`;
-    if (g.hasWaivers) return 'הושלם, עם דילוגים';
-    if (g.later.length) return 'תקין עד כה';
-    return 'תקין';
+    return yearCubeLabelOf(g);
   }
 
   statusBoxTitle(g: YearGap): string {
-    if (!g.ok) return 'חסר לשנה הזו';
-    if (g.hasWaivers) return 'הושלם, עם דילוגים: חלק מהמסמכים סומנו «אין לי»';
-    if (g.later.length) return 'יש את כל מה שאפשר לקבל עד עכשיו';
-    return 'יש את כל מה שצריך לשנה';
+    return statusBoxTitleOf(g);
   }
 
-  coverageRows(year: number): { key: string; label: string; where: string; state: 'have' | 'waived' | 'miss' | 'later' }[] {
-    return this.typesFor(year).map(t => ({
-      key: t.key,
-      label: t.label,
-      where: t.where,
-      state: this.coverageState(year, t.key)
-    }));
+  coverageRows(year: number) {
+    return coverageRowsOf(this.facts(), year);
   }
 
-  /** Why a year-end document is not there yet, and when it normally arrives. */
   laterReason(year: number, key: string): string {
-    return key === 'form106'
-      ? `טופס 106 מונפק רק אחרי שמסתיימת שנת המס, ב-31 בדצמבר ${year}. בדרך כלל מקבלים אותו מהמעסיק עד סוף מרץ ${year + 1}. נשלח לכם מייל תזכורת בתחילת מרץ.`
-      : `הדוח השנתי מופק רק אחרי שהשנה מסתיימת, ב-31 בדצמבר ${year}. בדרך כלל מקבלים אותו מהקופה עד סוף מרץ ${year + 1}. נשלח לכם מייל תזכורת בתחילת מרץ.`;
+    return laterReasonOf(year, key);
   }
 
-  /** The annual pension report and Form 106 are issued after the year ends: due once March of the next year has passed. */
-  private yearEndDocsDue(year: number): boolean {
-    return new Date() > new Date(year + 1, 2, 31);
-  }
-
-  coverageState(year: number, key: string): 'have' | 'waived' | 'miss' | 'later' {
-    if (key === 'payslip') return this.payslipCoverageState(year);
-    if (key.startsWith('pension_')) {
-      if (this.typesPresent(year).has(key)) return 'have';
-      // A waiver saved before the two kinds existed covered the whole pension type.
-      if (this.store.isWaived(key, year, null) || this.store.isWaived('pension_report', year, null)) return 'waived';
-      return key === 'pension_annual' && !this.yearEndDocsDue(year) ? 'later' : 'miss';
-    }
-    if (this.typesPresent(year).has(key)) return 'have';
-    if (this.store.isWaived(key, year, null)) return 'waived';
-    return key === 'form106' && !this.yearEndDocsDue(year) ? 'later' : 'miss';
+  coverageState(year: number, key: string) {
+    return coverageStateOf(this.facts(), year, key);
   }
 
   coverageMeta(year: number, key: string): string {
-    const s = this.coverageState(year, key);
-    if (s === 'have') return 'יש';
-    if (s === 'waived') return 'דולג';
-    if (s === 'later') return 'עדיין לא הופק';
-    return 'חסר';
-  }
-
-  private payslipCoverageState(year: number): 'have' | 'waived' | 'miss' {
-    if (this.store.isWaived('payslip', year, null)) return 'waived';
-    const months = this.monthsInEmploymentYear(year);
-    if (!months.length) {
-      return this.typesPresent(year).has('payslip') ? 'have' : 'miss';
-    }
-    const allHave = months.every(m => this.hasPayslipMonth(year, m));
-    if (allHave) return 'have';
-    const allCovered = months.every(m => this.hasPayslipMonth(year, m) || this.isPayslipMonthWaived(year, m));
-    if (allCovered) return 'waived';
-    return 'miss';
+    return coverageMetaLabel(this.coverageState(year, key));
   }
 
   hasPayslipMonth(year: number, month: number): boolean {
-    return (this.store.review()?.documents ?? []).some(
-      d => d.documentType === 'payslip'
-        && d.year === year
-        && d.month === month
-        && d.validationStatus !== 'pending'
-        && d.validationStatus !== 'checking'
-    );
+    return hasCountedPayslip(this.store.review()?.documents ?? [], year, month);
   }
 
   isPayslipMonthWaived(year: number, month: number): boolean {
-    return this.store.isWaived('payslip', year, month);
+    return slotWaived(this.store.review()?.documentWaivers ?? [], 'payslip', year, month);
   }
 
   payslipMonthMeta(year: number, month: number): string {
-    if (this.hasPayslipMonth(year, month)) return 'יש';
-    if (this.isPayslipMonthWaived(year, month)) return 'דולג';
-    return 'לחץ אם אין';
+    return payslipMonthMetaLabel(this.hasPayslipMonth(year, month), this.isPayslipMonthWaived(year, month));
   }
 
   togglePayslipMonthWaiver(year: number, month: number): void {
@@ -1479,14 +1265,10 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   }
 
   typesPresent(year: number): Set<string> {
-    return new Set(
-      (this.store.review()?.documents ?? [])
-        .filter(d => d.year === year)
-        .flatMap(d => (d.documentType === 'pension_report' ? [d.documentType, coverageKeyOf(d)] : [d.documentType]))
-    );
+    return typesPresentInYear(this.store.review()?.documents ?? [], year);
   }
 
-  /** The document groups the person opened in this window. Every group starts collapsed each time the window opens. */
+  /** The document groups the person opened in this window. Every group starts collapsed each time the window opens. */  /** The document groups the person opened in this window. Every group starts collapsed each time the window opens. */
   private readonly openGroups = signal<ReadonlySet<string>>(new Set());
 
   isGroupClosed(year: number, key: string): boolean {
@@ -1502,24 +1284,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
 
   /** The year's documents grouped by what they count toward: payslips (by month), Form 106, then the two pension reports. */
   docGroups(year: number): Array<{ key: string; label: string; docs: ReviewDocumentMeta[] }> {
-    const docs = this.docsForYear(year);
-    const order = ['payslip', 'form106', 'pension_deposits', 'pension_annual', 'pension_managers', 'pension_study'];
-    const titles: Record<string, string> = {
-      payslip: 'תלושי שכר',
-      form106: 'טופס 106',
-      pension_annual: 'דוח שנתי מפורט לעמיתים',
-      pension_deposits: 'דוחות הפקדות',
-      pension_managers: 'דוח ביטוח מנהלים',
-      pension_study: 'דוח קרן השתלמות'
-    };
-    const keyOf = (d: ReviewDocumentMeta) => coverageKeyOf(d);
-    const keys = [...order.filter(k => docs.some(d => keyOf(d) === k)),
-      ...new Set(docs.map(keyOf).filter(k => !order.includes(k)))];
-    return keys.map(key => ({
-      key,
-      label: titles[key] ?? this.labelFor(key),
-      docs: docs.filter(d => keyOf(d) === key).sort((a, b) => (a.month ?? 0) - (b.month ?? 0))
-    }));
+    return groupYearDocuments(this.store.review()?.documents ?? [], year, key => this.labelFor(key));
   }
 
   /** The coverage key of a document, for its title in the list. */
@@ -1541,13 +1306,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
 
   /** What the person does with a document that is waiting. */
   fixHint(d: ReviewDocumentMeta): string {
-    switch (d.validationStatus) {
-      case 'unavailable': return 'לא נבדק: ללחוץ «לבדוק עכשיו», או «להמשיך בלי בדיקה».';
-      case 'mismatch': return 'לא תואם את השנה או הסוג: «התאמה למה שזוהה», או «אישור ידני».';
-      case 'unreadable': return 'לא קריא: «בדיקה מחדש», או החלפת קובץ בצילום או PDF חד יותר.';
-      case 'checking': return 'הבדיקה לא הסתיימה: ללחוץ «בדיקה מחדש».';
-      default: return 'ממתין לבדיקה: ללחוץ «בדיקה מחדש».';
-    }
+    return documentFixHint(d.validationStatus);
   }
 
   openYear(year: number): void {
@@ -1647,7 +1406,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   }
 
   labelFor(key: string): string {
-    return [...CORE_TYPES, ...EXTRA_TYPES].find(d => d.key === key)?.label
+    return catalogEntry(key)?.label
       ?? DOC_CHECKLIST.find(d => d.key === key)?.label
       ?? key;
   }
@@ -1870,19 +1629,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   }
 
   private manualMonthIssue(year: number, month: number, excludeDocId: string): string | null {
-    const months = this.monthsInEmploymentYear(year);
-    const label = this.monthLabel(month);
-    if (!months.includes(month)) {
-      return `העלית תלוש ל־${label}, אבל החודש הזה לא בתקופת העסקה לשנת ${year}.`;
-    }
-    const alreadyHave = (this.store.review()?.documents ?? []).some(
-      d => d.id !== excludeDocId && d.documentType === 'payslip' && d.year === year && d.month === month
-    );
-    if (alreadyHave) return `העלית תלוש ל־${label}, אבל החודש הזה כבר קיים ברשימה.`;
-    if (this.isPayslipMonthWaived(year, month) || this.store.isWaived('payslip', year, null)) {
-      return `העלית תלוש ל־${label}, אבל החודש הזה מסומן כדולג — בטלו את הדילוג אם רוצים להעלות.`;
-    }
-    return null;
+    return manualPayslipMonthIssue(this.facts(), year, month, excludeDocId, this.monthLabel(month));
   }
 
   applyDetected(d: ReviewDocumentMeta): void {
@@ -1990,10 +1737,7 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   }
 
   private validateUploadFile(file: File): string | null {
-    const mimeOk = !file.type || ALLOWED_MIME.test(file.type);
-    const extOk = ALLOWED_EXT.test(file.name);
-    if (mimeOk || extOk) return null;
-    return `לא ניתן להעלות: ${file.name}. רק PDF או תמונה.`;
+    return uploadRejection(file);
   }
 
   askRemove(d: ReviewDocumentMeta): void {
@@ -2114,100 +1858,16 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   }
 
   private buildShareText(onlyYear?: number): string {
-    const years = this.periodYears().filter(y => onlyYear == null || y === onlyYear);
-    const parts = ['רשימת מסמכים לבדיקת העסקה', ''];
-    for (const year of years) {
-      const g = this.gapFor(year);
-      const miss: string[] = [];
-      const waived: string[] = [];
-      const later: string[] = [];
-      for (const m of this.monthsInEmploymentYear(year)) {
-        if (this.hasPayslipMonth(year, m)) continue;
-        if (this.isPayslipMonthWaived(year, m)) waived.push(`תלוש ${m}/${year}`);
-        else miss.push(`תלוש ${m}/${year}`);
-      }
-      if (this.coverageState(year, 'form106') === 'miss') miss.push('טופס 106');
-      else if (this.coverageState(year, 'form106') === 'waived') waived.push('טופס 106');
-      else if (this.coverageState(year, 'form106') === 'later') later.push('טופס 106');
-      for (const [key, label] of this.pensionRowsFor(year)) {
-        if (this.coverageState(year, key) === 'miss') miss.push(label);
-        else if (this.coverageState(year, key) === 'waived') waived.push(label);
-        else if (this.coverageState(year, key) === 'later') later.push(label);
-      }
-
-      parts.push(`שנת ${year}`);
-      if (!miss.length && !waived.length && g?.ok) parts.push('  ✓ הכל קיים');
-      else {
-        for (const m of miss) parts.push(`  • חסר: ${m}`);
-        for (const w of waived) parts.push(`  • דולג (אין לי): ${w}`);
-      }
-      for (const l of later) parts.push(`  • עדיין לא הופק: ${l} (השנה מסתיימת ב-31 בדצמבר, וצפוי לקבל עד סוף מרץ ${year + 1})`);
-      parts.push('');
-    }
-    if (this.store.hasAnyWaiver()) {
-      parts.push('הערה: חלק מהמסמכים לא הושגו — החישוב מתבסס על מה שקיים.');
-      parts.push('');
-    }
-    parts.push('תודה');
-    return parts.join('\n');
+    return coverageShareText(this.facts(), onlyYear);
   }
 
-  private buildExportRows(onlyYear?: number): { rows: { year: string; kind: string; month: string; status: string }[]; onlyYear?: number } | null {
-    const years = this.periodYears().filter(y => onlyYear == null || y === onlyYear);
-    if (!years.length) return null;
-
-    const monthName = (m: number) =>
-      ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'][m - 1] ?? String(m);
-
-    const rows: { year: string; kind: string; month: string; status: string }[] = [];
-
-    for (const year of years) {
-      for (const m of this.monthsInEmploymentYear(year)) {
-        let status = 'חסר';
-        if (this.hasPayslipMonth(year, m)) status = 'קיים';
-        else if (this.isPayslipMonthWaived(year, m)) status = 'דולג';
-        rows.push({
-          year: String(year),
-          kind: 'תלוש שכר',
-          month: monthName(m),
-          status
-        });
-      }
-      const s106 = this.coverageState(year, 'form106');
-      rows.push({
-        year: String(year),
-        kind: 'טופס 106',
-        month: '—',
-        status: s106 === 'have' ? 'קיים' : s106 === 'waived' ? 'דולג' : s106 === 'later' ? 'עדיין לא הופק' : 'חסר'
-      });
-      for (const [key, kind] of this.pensionRowsFor(year)) {
-        const sPen = this.coverageState(year, key);
-        rows.push({
-          year: String(year),
-          kind,
-          month: '—',
-          status: sPen === 'have' ? 'קיים' : sPen === 'waived' ? 'דולג' : sPen === 'later' ? 'עדיין לא הופק' : 'חסר'
-        });
-      }
-      rows.push({ year: '', kind: '', month: '', status: '' });
-    }
-    if (rows.length && !rows[rows.length - 1].year) rows.pop();
-    return { rows, onlyYear };
+  private buildExportRows(onlyYear?: number) {
+    return coverageExportRows(this.facts(), onlyYear);
   }
 
   /** חודשי העסקה בתוך שנה נתונה (לא 12 אם התחלה/סיום באמצע שנה). */
   monthsInEmploymentYear(year: number): number[] {
-    const p = this.store.review()?.period;
-    if (!p) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-    const start = new Date(p.startDate + 'T00:00:00');
-    const end = new Date(p.endDate + 'T00:00:00');
-    const months: number[] = [];
-    for (let m = 1; m <= 12; m++) {
-      const first = new Date(year, m - 1, 1);
-      const last = new Date(year, m, 0);
-      if (last >= start && first <= end) months.push(m);
-    }
-    return months;
+    return employmentMonthsInYear(this.store.review()?.period, year);
   }
 
   private downloadBlob(body: string, mime: string, name: string): void {
@@ -2230,17 +1890,8 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   readonly nextBlocked = signal('');
 
   private acceptFiles(files: File[]): void {
-    const ok: File[] = [];
-    const bad: string[] = [];
-    for (const f of files) {
-      const mimeOk = !f.type || ALLOWED_MIME.test(f.type);
-      const extOk = ALLOWED_EXT.test(f.name);
-      if (mimeOk || extOk) ok.push(f);
-      else bad.push(f.name);
-    }
-    this.fileError.set(bad.length
-      ? `לא ניתן להעלות: ${bad.join(', ')}. רק PDF או תמונה.`
-      : '');
+    const { ok, rejected } = partitionUploads(files);
+    this.fileError.set(rejectedUploadMessage(rejected));
     this.uploadOk.set('');
     this.recheck.set(null);
     this.validation.clearBlockMessage();
