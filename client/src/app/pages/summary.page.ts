@@ -1,3 +1,4 @@
+import { HEBREW_MONTHS as MONTHS } from '../core/hebrew-months';
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { assessContributions, RateStatus } from '../core/payslip-contributions';
@@ -10,8 +11,6 @@ import { PaidHelpComponent } from '../core/paid-help.component';
 import { ExperienceReviewComponent } from '../core/experience-review.component';
 import { WizardStore } from '../core/wizard.store';
 import { SiteFooterComponent } from '../core/site-footer.component';
-
-const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
 @Component({
   selector: 'app-summary',

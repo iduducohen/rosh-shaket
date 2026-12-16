@@ -1,3 +1,4 @@
+import { HEBREW_MONTHS as MONTH_NAMES } from './hebrew-months';
 import { AnalyzeResponse, EmploymentMonth, EmploymentReviewCase, LineReconciliation } from './review.models';
 import { buildDepositIndex, depositedTotals, isStudyFund } from './pension-deposits';
 
@@ -58,8 +59,6 @@ const LEGAL_MIN: Record<string, number> = {
   EmployerPension: 6.5,
   EmployerCompensation: 6
 };
-
-const MONTH_NAMES = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
 /** Differences under a shekel are rounding, not a gap. */
 const TOLERANCE = 1;

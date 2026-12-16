@@ -2,7 +2,7 @@ import { suspectedUnread, unifyFunds, fundKey } from './pension-deposits';
 import { finalMonthPensionBase } from './pay-components';
 import { ExtractedContribution, ReviewDocumentMeta } from './review.models';
 
-const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+import { HEBREW_MONTHS as MONTHS } from './hebrew-months';
 
 /** A file that was checked but whose lines were read only in part, so what the app concludes from it cannot be trusted yet. */
 export interface ReadingProblem {

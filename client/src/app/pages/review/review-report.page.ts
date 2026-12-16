@@ -14,9 +14,8 @@ import { FindingSeverity, explainReview } from '../../core/gap-explainer';
 import { ReviewStore } from '../../core/review.store';
 import { VacationSeverity, trackVacation } from '../../core/vacation-tracker';
 import { WizardStore } from '../../core/wizard.store';
+import { HEBREW_MONTHS as MONTH_LABELS } from '../../core/hebrew-months';
 import { ReviewStepNavComponent } from './review-step-nav.component';
-
-const MONTH_LABELS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
 @Component({
   selector: 'app-review-report',

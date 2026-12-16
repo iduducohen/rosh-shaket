@@ -1,5 +1,7 @@
 # ✨ פיצ'רים חדשים שנוספו - RoshShaket
 
+> **הערה:** ההתחברות בסיסמה שמתוארת במסמך הזה (כולל `demo@example.com` / `demo123`, `core/auth.service.ts`, `core/auth.guard.ts` ו-`app-header`) הוסרה. היא לא הייתה מחוברת לאפליקציה. ההתחברות בפועל היא קוד במייל, Google, Apple או Microsoft, ואפשר גם להמשיך כאורח. ראו `docs/authentication-setup.md`.
+
 **תאריך**: 2026-09-28  
 **שפה**: עברית 🇮🇱  
 **Commit**: `23abc9b`

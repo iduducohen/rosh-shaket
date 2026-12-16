@@ -4,6 +4,8 @@
  * and says how strong the case is. The amount itself comes from form 106 and the Tax Authority.
  */
 
+import { HEBREW_MONTHS as MONTHS } from './hebrew-months';
+
 export type RefundVerdict = 'likely' | 'worthChecking' | 'unlikely';
 export type RefundStrength = 'strong' | 'medium';
 
@@ -62,8 +64,6 @@ export const REFUND_YEARS_BACK = 6;
  * (2.25 points × ₪242 a month against the 10% bracket), so there is little or nothing to refund.
  */
 export const LOW_TAX_SALARY = 5400;
-
-const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
 export const REFUND_QUESTIONS: RefundQuestion[] = [
   {
