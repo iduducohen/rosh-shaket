@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { CalculationResponse, ExitChoice, ExitReason, FundLine, ProfileDraft, ProfileDto, hourlyMonthly } from './models';
+import { clearWizardDraft } from './wizard-draft';
 import { UserPrefs, clearLocalPrefs, readLocalPrefs, writeLocalPrefs } from './user-prefs';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -75,6 +76,7 @@ export class WizardStore {
   }
 
   reset(): void {
+    clearWizardDraft();
     this.choice.set(null);
     this.profile.set(emptyProfile());
     this.filledFields.set([]);

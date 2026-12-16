@@ -89,7 +89,7 @@ interface Option extends ExitReasonGuide {
         @if (store.fromPayslip()) {
           <p class="small" style="color: var(--ion-color-primary)">זיהינו {{ store.filledFields().length }} נתונים מהתלוש. נשארה שאלה אחת.</p>
         }
-        <h2>למה אתם עוזבים?</h2>
+        <h1 class="page-title">למה אתם עוזבים?</h1>
         <p class="reason-lead">הסיבה קובעת כמעט את כל הזכויות.</p>
         <div class="desk-grid-2">
         @for (o of options; track o.value) {
@@ -98,7 +98,7 @@ interface Option extends ExitReasonGuide {
               <b>{{ o.label }}</b>
               <span>{{ o.hint }}</span>
             </button>
-            <button type="button" class="more" (click)="info.set(o)">מידע נוסף</button>
+            <button type="button" class="more" (click)="info.set(o)" [attr.aria-label]="'מידע נוסף: ' + o.label">מידע נוסף</button>
           </div>
         }
         </div>

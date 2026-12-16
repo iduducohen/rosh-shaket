@@ -46,6 +46,7 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
       margin: -2px 0 10px; padding: 0 4px;
       font-size: 13px; color: var(--ion-color-medium); line-height: 1.35;
     }
+    .field-error { margin: 2px 4px 8px; color: var(--ion-color-danger); font-size: 13px; font-weight: 700; }
     .days-card {
       background: var(--rs-field); border: 1px solid var(--rs-line); border-radius: 12px;
       padding: 10px 12px 12px; margin-bottom: 10px;
@@ -153,7 +154,8 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
     <ion-content>
       <app-desk-header [step]="3"></app-desk-header>
       <div class="page narrow ion-padding">
-        <h2>פרטי ההעסקה</h2>
+        <h1 class="page-title">פרטי ההעסקה</h1>
+        <div class="sr-only" role="alert">{{ announce() }}</div>
         <p class="details-lead">{{ store.fromPayslip() ? 'שדות שסומנו «מהתלוש» נקראו אוטומטית — כדאי לוודא לפני שממשיכים.' : 'הכל מופיע בתלוש השכר האחרון.' }}</p>
         @if (store.fromPayslip()) {
           <p class="slip-note muted small">תלוש אחרון מספיק להערכה של שכר, חופשה והבראה. הפקדות לאורך השנים בודקים בדוח מהמסלקה הפנסיונית.</p>
@@ -161,7 +163,7 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
 
         <div class="pay-type" [class.filled]="isFilled('hourlyRate') || isFilled('globalOvertime')">
           <span class="seg-label" id="pay-type-label">איך משולם השכר? @if (isFilled('hourlyRate') || isFilled('globalOvertime')) { <span class="from-slip">· מהתלוש</span> }</span>
-          <ion-segment [(ngModel)]="payType" name="payType" aria-labelledby="pay-type-label" (ionChange)="refreshMarks()">
+          <ion-segment [(ngModel)]="payType" name="payType" aria-labelledby="pay-type-label" (ionChange)="onPayType()">
             <ion-segment-button value="Monthly"><ion-label>שכר חודשי קבוע</ion-label></ion-segment-button>
             <ion-segment-button value="Global"><ion-label>גלובלי</ion-label></ion-segment-button>
             <ion-segment-button value="Hourly"><ion-label>לפי שעות</ion-label></ion-segment-button>
@@ -175,29 +177,35 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
         </div>
 
         <ion-list lines="none" class="desk-grid-2">
-          <app-date-field label="תאריך התחלה" [value]="form.startDate" [max]="latestStart" [filled]="isFilled('startDate')"
+          <app-date-field data-field="startDate" name="startDate" label="תאריך התחלה" [value]="form.startDate" [max]="latestStart" [filled]="isFilled('startDate')"
                           [state]="fieldState('startDate')" [error]="fieldErrors()['startDate'] ?? ''"
                           (valueChange)="setDate('startDate', $event)"></app-date-field>
-          <app-date-field label="תאריך סיום" [value]="form.endDate" [min]="earliestEnd()" [max]="latestEnd" [filled]="isFilled('endDate')"
+          <app-date-field data-field="endDate" name="endDate" label="תאריך סיום" [value]="form.endDate" [min]="earliestEnd()" [max]="latestEnd" [filled]="isFilled('endDate')"
                           [state]="fieldState('endDate')" [error]="fieldErrors()['endDate'] ?? ''"
                           (valueChange)="setDate('endDate', $event)"></app-date-field>
           @if (payType === 'Hourly') {
-            <div>
+            <div data-field="hourlyRate">
               <ion-item [class.filled]="isFilled('hourlyRate')" [class.field-invalid]="fieldState('hourlyRate') === 'invalid'" [class.field-valid]="fieldState('hourlyRate') === 'valid'">
                 <ion-input [label]="slipLabel('תעריף לשעה (₪)', 'hourlyRate')" labelPlacement="stacked" type="number" inputmode="decimal" min="0" step="0.01"
                            [(ngModel)]="form.hourlyRate" name="rate"
+                           [attr.aria-invalid]="fieldErrors()['hourlyRate'] ? 'true' : null"
+                           [attr.aria-describedby]="fieldErrors()['hourlyRate'] ? 'err-hourlyRate' : null"
                            [class.ion-invalid]="!!fieldErrors()['hourlyRate']" [class.ion-touched]="!!fieldErrors()['hourlyRate']"
-                           [errorText]="fieldErrors()['hourlyRate'] ?? ''" (ngModelChange)="refreshMarks()"></ion-input>
+                           (ngModelChange)="refreshMarks()"></ion-input>
               </ion-item>
+              @if (fieldErrors()['hourlyRate']; as msg) { <p class="field-error" id="err-hourlyRate">{{ msg }}</p> }
               <p class="field-hint">התעריף האחרון, כפי שמופיע בתלוש האחרון</p>
             </div>
-            <div>
+            <div data-field="averageMonthlyHours">
               <ion-item [class.filled]="isFilled('averageMonthlyHours')" [class.field-invalid]="fieldState('averageMonthlyHours') === 'invalid'" [class.field-valid]="fieldState('averageMonthlyHours') === 'valid'">
                 <ion-input [label]="slipLabel('ממוצע שעות בחודש', 'averageMonthlyHours')" labelPlacement="stacked" type="number" inputmode="decimal" min="0" max="300"
                            [(ngModel)]="form.averageMonthlyHours" name="hours"
+                           [attr.aria-invalid]="fieldErrors()['averageMonthlyHours'] ? 'true' : null"
+                           [attr.aria-describedby]="fieldErrors()['averageMonthlyHours'] ? 'err-averageMonthlyHours' : null"
                            [class.ion-invalid]="!!fieldErrors()['averageMonthlyHours']" [class.ion-touched]="!!fieldErrors()['averageMonthlyHours']"
-                           [errorText]="fieldErrors()['averageMonthlyHours'] ?? ''" (ngModelChange)="refreshMarks()"></ion-input>
+                           (ngModelChange)="refreshMarks()"></ion-input>
               </ion-item>
+              @if (fieldErrors()['averageMonthlyHours']; as msg) { <p class="field-error" id="err-averageMonthlyHours">{{ msg }}</p> }
               <p class="field-hint">
                 ממוצע על כל תקופת העבודה, בלי שעות נוספות. משרה מלאה היא 182 שעות.
                 @if (isFilled('averageMonthlyHours')) { בתלוש מופיעות השעות של חודש אחד — עדכנו אם הממוצע שונה. }
@@ -205,12 +213,15 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
               </p>
             </div>
           } @else {
-            <div>
+            <div data-field="monthlySalary">
               <ion-item [class.filled]="isFilled('monthlySalary')" [class.field-invalid]="fieldState('monthlySalary') === 'invalid'" [class.field-valid]="fieldState('monthlySalary') === 'valid'">
                 <ion-input [label]="slipLabel('שכר חודשי ברוטו (₪)', 'monthlySalary')" labelPlacement="stacked" type="text" inputmode="numeric" [ngModel]="salaryText" name="salary"
+                           [attr.aria-invalid]="fieldErrors()['monthlySalary'] ? 'true' : null"
+                           [attr.aria-describedby]="fieldErrors()['monthlySalary'] ? 'err-monthlySalary' : null"
                            [class.ion-invalid]="!!fieldErrors()['monthlySalary']" [class.ion-touched]="!!fieldErrors()['monthlySalary']"
-                           [errorText]="fieldErrors()['monthlySalary'] ?? ''" (ngModelChange)="onSalary($event)"></ion-input>
+                           (ngModelChange)="onSalary($event)"></ion-input>
               </ion-item>
+              @if (fieldErrors()['monthlySalary']; as msg) { <p class="field-error" id="err-monthlySalary">{{ msg }}</p> }
               <p class="field-hint">
                 השכר הקובע: שכר היסוד ועוד תוספות קבועות (ותק, יוקר, משפחה, משמרות). בעמלות קבועות מזינים ממוצע של 12 החודשים האחרונים.
                 בלי שעות נוספות, בונוסים חד-פעמיים והחזרי הוצאות.
@@ -221,7 +232,7 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
               <div>
                 <ion-item [class.filled]="isFilled('globalOvertime')">
                   <ion-input [label]="slipLabel('שעות נוספות גלובליות בחודש (₪)', 'globalOvertime')" labelPlacement="stacked" type="number" inputmode="decimal" min="0"
-                             [(ngModel)]="form.globalOvertime" name="globalOvertime"></ion-input>
+                             [(ngModel)]="form.globalOvertime" name="globalOvertime" (ngModelChange)="commit()"></ion-input>
                 </ion-item>
                 <p class="field-hint">
                   הסכום בשורה «שעות נוספות גלובליות» או «תוספת גלובלית» בתלוש. אם בתלוש יש רק שורת שכר אחת, בלי הפרדה, השאירו 0 והזינו את כל השכר בשדה שכר היסוד.
@@ -230,70 +241,77 @@ type CheckedField = 'startDate' | 'endDate' | 'monthlySalary' | 'hourlyRate' | '
               </div>
             }
             <ion-item [class.filled]="isFilled('jobPercent')">
-              <ion-input [label]="slipLabel('היקף משרה (%)', 'jobPercent')" labelPlacement="stacked" type="number" inputmode="numeric" [(ngModel)]="form.jobPercent" name="pct"></ion-input>
+              <ion-input [label]="slipLabel('היקף משרה (%)', 'jobPercent')" labelPlacement="stacked" type="number" inputmode="numeric" [(ngModel)]="form.jobPercent" name="pct" (ngModelChange)="commit()"></ion-input>
             </ion-item>
           }
           <div class="days-card" [class.filled]="isFilled('workWeek')">
             <span class="lbl" id="work-days-label">ימי עבודה בשבוע @if (isFilled('workWeek')) { <span class="from-slip">· מהתלוש</span> }</span>
             <div class="days-row" role="group" aria-labelledby="work-days-label">
               @for (day of workDays; track day) {
-                <button type="button" [class.on]="form.workDaysPerWeek === day" [attr.aria-pressed]="form.workDaysPerWeek === day" (click)="form.workDaysPerWeek = day">{{ day }}</button>
+                <button type="button" [class.on]="form.workDaysPerWeek === day" [attr.aria-pressed]="form.workDaysPerWeek === day" [attr.aria-label]="day + ' ימי עבודה בשבוע'" (click)="setWorkDays(day)">{{ day }}</button>
               }
             </div>
           </div>
-          <ion-item [class.filled]="isFilled('vacationBalanceDays')">
+          <ion-item data-field="vacationBalanceDays" [class.filled]="isFilled('vacationBalanceDays')">
             <ion-input [label]="slipLabel('יתרת ימי חופשה', 'vacationBalanceDays')" labelPlacement="stacked" type="text" inputmode="decimal" [ngModel]="vacationText" name="vac"
                        helperText="היתרה, לא המכסה השנתית"
-                       (ngModelChange)="onVacation($event)"></ion-input>
+                       (ngModelChange)="onVacation($event)" (blur)="commit()"></ion-input>
           </ion-item>
           <ion-item [class.filled]="isFilled('recuperationDaysPaidLastYear')">
             <ion-input [label]="slipLabel('ימי הבראה ששולמו בשנה האחרונה', 'recuperationDaysPaidLastYear')" labelPlacement="stacked" type="text" inputmode="decimal"
                        [ngModel]="recText" name="rec" helperText="מה ששולם בפועל, לא המכסה"
-                       (ngModelChange)="onRec($event)"></ion-input>
+                       (ngModelChange)="onRec($event)" (blur)="commit()"></ion-input>
           </ion-item>
-          <ion-item [class.field-invalid]="!!fieldErrors()['lastRecuperationPaid']">
+          <ion-item data-field="lastRecuperationPaid" [class.field-invalid]="!!fieldErrors()['lastRecuperationPaid']">
             <ion-input label="מתי שולמה ההבראה בפעם האחרונה? (לא חובה)" labelPlacement="stacked" type="month" name="recPaid"
                        [max]="form.endDate.slice(0, 7)" [ngModel]="recPaidMonth()" (ngModelChange)="onRecPaid($event)"
+                       [attr.aria-invalid]="fieldErrors()['lastRecuperationPaid'] ? 'true' : null"
                        [class.ion-invalid]="!!fieldErrors()['lastRecuperationPaid']" [class.ion-touched]="!!fieldErrors()['lastRecuperationPaid']"
-                       [errorText]="fieldErrors()['lastRecuperationPaid'] ?? ''"
+                       [attr.aria-describedby]="fieldErrors()['lastRecuperationPaid'] ? 'err-lastRecuperationPaid' : null"
                        helperText="החודש שבו הופיעה בתלוש. נחשב את החלק היחסי שמגיע מאז, במקום לפי ימים"></ion-input>
           </ion-item>
-          <ion-item [class.field-invalid]="!!fieldErrors()['unpaidLeaveMonths']">
+          @if (fieldErrors()['lastRecuperationPaid']; as msg) { <p class="field-error" id="err-lastRecuperationPaid">{{ msg }}</p> }
+          <ion-item data-field="unpaidLeaveMonths" [class.field-invalid]="!!fieldErrors()['unpaidLeaveMonths']">
             <ion-input label='חודשי חל"ת בתקופת העבודה (לא חובה)' labelPlacement="stacked" type="number" inputmode="decimal" min="0" step="0.5"
                        [(ngModel)]="form.unpaidLeaveMonths" name="unpaidLeave"
+                       [attr.aria-invalid]="fieldErrors()['unpaidLeaveMonths'] ? 'true' : null"
                        [class.ion-invalid]="!!fieldErrors()['unpaidLeaveMonths']" [class.ion-touched]="!!fieldErrors()['unpaidLeaveMonths']"
-                       [errorText]="fieldErrors()['unpaidLeaveMonths'] ?? ''" (ngModelChange)="refreshMarks()"
+                       [attr.aria-describedby]="fieldErrors()['unpaidLeaveMonths'] ? 'err-unpaidLeaveMonths' : null"
+                       (ngModelChange)="refreshMarks()"
                        helperText="חופשה ללא תשלום. מעבר ל-14 יום בשנה היא לא נספרת בוותק לפיצויים"></ion-input>
           </ion-item>
+          @if (fieldErrors()['unpaidLeaveMonths']; as msg) { <p class="field-error" id="err-unpaidLeaveMonths">{{ msg }}</p> }
         </ion-list>
 
         <div class="s14" [class.filled]="isFilled('section14')">
           <div class="s14-head">
             <span class="seg-label">יש לכם סעיף 14? @if (isFilled('section14')) { <span class="from-slip">· מהתלוש</span> }</span>
-            <button type="button" class="more" (click)="sectionInfo.set(true)">מידע נוסף</button>
+            <button type="button" class="more" (click)="sectionInfo.set(true)" aria-label="מידע נוסף על סעיף 14">מידע נוסף</button>
           </div>
           @if (isFilled('section14')) { <span class="s14-note">לפי שיעור הפיצויים בתלוש — כדאי לאמת בחוזה</span> }
-          <ion-segment [(ngModel)]="form.section14" name="s14">
+          <ion-segment [(ngModel)]="form.section14" name="s14" aria-label="יש לכם סעיף 14?" (ionChange)="commit()">
             <ion-segment-button value="Full"><ion-label>8.33%</ion-label></ion-segment-button>
             <ion-segment-button value="Partial6"><ion-label>6%</ion-label></ion-segment-button>
             <ion-segment-button value="None"><ion-label>אין</ion-label></ion-segment-button>
             <ion-segment-button value="Unknown"><ion-label>לא יודע</ion-label></ion-segment-button>
           </ion-segment>
           @if (form.section14 === 'Full' || form.section14 === 'Partial6') {
-            <ion-item class="s14-from" [class.field-invalid]="!!fieldErrors()['section14From']">
+            <ion-item class="s14-from" data-field="section14From" [class.field-invalid]="!!fieldErrors()['section14From']">
               <ion-input label="ממתי חל סעיף 14? (לא חובה)" labelPlacement="stacked" type="month" name="s14From"
                          [min]="form.startDate.slice(0, 7)" [max]="form.endDate.slice(0, 7)"
                          [ngModel]="section14FromMonth()" (ngModelChange)="onSection14From($event)"
+                         [attr.aria-invalid]="fieldErrors()['section14From'] ? 'true' : null"
                          [class.ion-invalid]="!!fieldErrors()['section14From']" [class.ion-touched]="!!fieldErrors()['section14From']"
-                         [errorText]="fieldErrors()['section14From'] ?? ''"
+                         [attr.aria-describedby]="fieldErrors()['section14From'] ? 'err-section14From' : null"
                          helperText="ממלאים רק אם ההסדר התחיל אחרי תחילת העבודה, למשל למי שהתחיל לפני 2008. על התקופה שלפני כן מגיעים פיצויים מלאים"></ion-input>
             </ion-item>
+            @if (fieldErrors()['section14From']; as msg) { <p class="field-error" id="err-section14From">{{ msg }}</p> }
           }
         </div>
 
         <div class="fund-row" [class.filled]="isFilled('hasStudyFund')">
           <span>קרן השתלמות דרך העבודה @if (isFilled('hasStudyFund')) { <span class="from-slip">· מהתלוש</span> }</span>
-          <ion-toggle [(ngModel)]="form.hasStudyFund" name="fund" aria-label="קרן השתלמות דרך העבודה"></ion-toggle>
+          <ion-toggle [(ngModel)]="form.hasStudyFund" name="fund" aria-label="קרן השתלמות דרך העבודה" (ionChange)="commit()"></ion-toggle>
         </div>
 
         @if (store.fromPayslip() && store.funds(); as rows) {
@@ -377,14 +395,18 @@ export class DetailsPage {
   onSection14From(month: string | null): void {
     this.form.section14From = month ? month + '-01' : null;
     if (this.checked()) this.fieldErrors.set(this.collectErrors());
+    this.commit();
   }
   recPaidMonth(): string { return this.form.lastRecuperationPaid?.slice(0, 7) ?? ''; }
   onRecPaid(month: string | null): void {
     this.form.lastRecuperationPaid = month ? month + '-01' : null;
     if (this.checked()) this.fieldErrors.set(this.collectErrors());
+    this.commit();
   }
   readonly busy = signal(false);
   readonly error = signal('');
+  /** Read aloud when submit finds something to fix. Cleared and set again so it is announced each time. */
+  readonly announce = signal('');
   readonly fieldErrors = signal<Partial<Record<string, string>>>({});
   readonly checked = signal(false);
   readonly sectionInfo = signal(false);
@@ -472,6 +494,17 @@ export class DetailsPage {
   setDate(field: 'startDate' | 'endDate', value: string): void {
     this.form[field] = value;
     this.refreshMarks();
+    this.commit();
+  }
+
+  onPayType(): void {
+    this.refreshMarks();
+    this.commit();
+  }
+
+  setWorkDays(day: 1 | 2 | 3 | 4 | 5 | 6): void {
+    this.form.workDaysPerWeek = day;
+    this.commit();
   }
 
   onSalary(raw: string): void {
@@ -479,18 +512,21 @@ export class DetailsPage {
     this.form.monthlySalary = digits ? Number(digits) : 0;
     this.salaryText = groupDigits(digits);
     this.refreshMarks();
+    this.commit();
   }
 
   onVacation(raw: string): void {
     const cleaned = sanitizeAmount(raw, true);
     this.vacationText = cleaned.text;
     this.form.vacationBalanceDays = cleaned.value;
+    this.commit();
   }
 
   onRec(raw: string): void {
     const cleaned = sanitizeAmount(raw, true);
     this.recText = cleaned.text;
     this.form.recuperationDaysPaidLastYear = cleaned.value;
+    this.commit();
   }
 
   /** Base salary plus the global-overtime component, once both are filled. */
@@ -513,10 +549,16 @@ export class DetailsPage {
   }
 
   refreshMarks(): void {
-    if (!this.checked()) return;
-    const errors = this.collectErrors();
-    this.fieldErrors.set(errors);
-    this.error.set('');
+    if (this.checked()) {
+      this.fieldErrors.set(this.collectErrors());
+      this.error.set('');
+    }
+    this.commit();
+  }
+
+  /** Keep the wizard draft in step with what is on screen, including a guest's refresh. */
+  commit(): void {
+    this.saveForm();
   }
 
   back(): void {
@@ -592,6 +634,12 @@ export class DetailsPage {
     this.fieldErrors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.error.set('');
+      const first = firstInvalid(errors);
+      this.announce.set('');
+      queueMicrotask(() => {
+        this.announce.set(first && errors[first] ? `יש לתקן לפני שממשיכים. ${errors[first]}` : 'יש לתקן לפני שממשיכים.');
+        this.focusField(first);
+      });
       return;
     }
     this.saveForm();
@@ -609,7 +657,27 @@ export class DetailsPage {
       this.busy.set(false);
     }
   }
+
+  private focusField(field: string | null): void {
+    if (!field) return;
+    const host = document.querySelector(`[data-field="${field}"]`);
+    host?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const ion = host?.querySelector('ion-input') as { setFocus?: () => Promise<void> } | null;
+    const input = host?.querySelector('input');
+    if (ion?.setFocus) void ion.setFocus();
+    else input?.focus();
+  }
 }
+
+/** The first field to correct, in the order the form is read. */
+export function firstInvalid(errors: Partial<Record<string, string>>): string | null {
+  return FIELD_ORDER.find(field => !!errors[field]) ?? null;
+}
+
+const FIELD_ORDER = [
+  'startDate', 'endDate', 'monthlySalary', 'hourlyRate', 'averageMonthlyHours',
+  'lastRecuperationPaid', 'unpaidLeaveMonths', 'section14From'
+];
 
 const START_IN_FUTURE = 'תאריך ההתחלה לא יכול להיות אחרי היום.';
 

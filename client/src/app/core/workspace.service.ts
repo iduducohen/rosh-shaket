@@ -7,6 +7,7 @@ import { environment } from '../../environments/environment';
 import { AuthService } from './auth/auth.service';
 import { CalculationResponse, ExitChoice, FundLine, ProfileDto } from './models';
 import { UserPrefs } from './user-prefs';
+import { preferLocalDraft, readWizardDraft } from './wizard-draft';
 import { WizardStore } from './wizard.store';
 
 export interface WorkspaceDocument {
@@ -99,7 +100,10 @@ export class WorkspaceService {
     const ws = await firstValueFrom(this.http.get<WorkspaceDto>(`${this.base}/current`));
     this.workspace.set(ws);
     const snap = ws.workflow?.snapshot;
-    if (snap?.profile) {
+    const local = readWizardDraft();
+    const serverStamp = ws.workflow?.lastUpdatedAt || ws.updatedAt;
+    // A refresh can be ahead of the last account save (typed answers, or a guest). Keep that copy.
+    if (snap?.profile && !preferLocalDraft(local?.savedAt, serverStamp)) {
       this.store.hydrate({
         choice: snap.choice ?? null,
         profile: snap.profile,
@@ -111,6 +115,8 @@ export class WorkspaceService {
         activeIndex: snap.activeIndex ?? 0,
         prefs: snap.prefs ?? null
       });
+    } else if (local && preferLocalDraft(local.savedAt, serverStamp)) {
+      this.scheduleSave(true);
     }
     this.lastStep = ws.currentStep || 'start';
     this.ensureAutosave();

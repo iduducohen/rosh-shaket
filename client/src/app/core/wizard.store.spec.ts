@@ -72,5 +72,6 @@ describe('WizardStore', () => {
     expect(store.choice()).toBeNull();
     expect(store.fromPayslip()).toBeFalse();
     expect(store.hasEnoughForCalculation()).toBeFalse();
+    expect(localStorage.getItem('rs-wizard-draft')).toBeNull();
   });
 });
