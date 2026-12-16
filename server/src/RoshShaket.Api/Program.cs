@@ -2,10 +2,12 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using RoshShaket.Api.Catalog;
 using RoshShaket.Api.Composition;
 using RoshShaket.Api.Endpoints;
 using RoshShaket.Api.Errors;
+using RoshShaket.Api.Security;
 using RoshShaket.Application.Abstractions;
 using RoshShaket.Infrastructure;
 
@@ -30,12 +32,16 @@ builder.Services.AddSingleton<IPartnerCatalog>(sp =>
     new JsonPartnerCatalog(Path.Combine(builder.Environment.ContentRootPath, "partners.json"),
         sp.GetRequiredService<ILogger<JsonPartnerCatalog>>()));
 
-// Sign-in: the API issues its own short-lived bearer tokens (+ refresh tokens) after verifying the provider.
+// Sign-in: the API issues its own bearer tokens after verifying the provider.
+// Access tokens are short. Refresh tokens last longer but rotate on every use (see RefreshTokenRotation).
+var session = new SessionSecurityOptions();
+builder.Configuration.GetSection(SessionSecurityOptions.Section).Bind(session);
+builder.Services.Configure<SessionSecurityOptions>(builder.Configuration.GetSection(SessionSecurityOptions.Section));
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme)
     .AddBearerToken(o =>
     {
-        o.BearerTokenExpiration = TimeSpan.FromHours(1);
-        o.RefreshTokenExpiration = TimeSpan.FromDays(30);
+        o.BearerTokenExpiration = session.AccessTokenLifetime;
+        o.RefreshTokenExpiration = session.RefreshTokenLifetime;
     });
 builder.Services.AddAuthorization();
 // BearerToken payloads are protected by ASP.NET Data Protection.
@@ -71,6 +77,10 @@ builder.Services.AddCors(o => o.AddPolicy("app", p =>
          uri.Host.EndsWith(".vercel.app", StringComparison.OrdinalIgnoreCase)));
 }));
 
+// Loopback is trusted so local dev and tests see X-Forwarded-For. Any other proxy must be configured.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    ForwardedHeadersSetup.Apply(options, builder.Configuration));
+
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -78,7 +88,7 @@ builder.Services.AddRateLimiter(o =>
     var quickBurst = builder.Configuration.GetValue("Billing:QuickCheckBurst", 10);
     var quickPerHour = builder.Configuration.GetValue("Billing:QuickCheckPerHour", 4);
     o.AddPolicy(PayslipEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetTokenBucketLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        ClientAddress.RateLimitKey(ctx),
         _ => new TokenBucketRateLimiterOptions
         {
             TokenLimit = quickBurst,
@@ -87,24 +97,27 @@ builder.Services.AddRateLimiter(o =>
             QueueLimit = 0
         }));
     o.AddPolicy(DocumentVerifyEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        ClientAddress.RateLimitKey(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy(AuthEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        ClientAddress.RateLimitKey(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy(AuthEndpoints.EmailStartRateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        ClientAddress.RateLimitKey(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy(HelpEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        ClientAddress.RateLimitKey(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy(ReviewEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        ClientAddress.RateLimitKey(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
 });
 
 var app = builder.Build();
 
+// Before anything that reads the client address (rate limits, logs).
+app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 // CorrelationId must be very early so logs and exception handlers can include it
 app.UseMiddleware<RoshShaket.Api.Middleware.CorrelationIdMiddleware>();
 // Request logging records timing and surface-level errors
@@ -113,6 +126,7 @@ app.UseMiddleware<RoshShaket.Api.Middleware.RequestLoggingMiddleware>();
 app.UseExceptionHandler();
 app.UseCors("app");
 app.UseAuthentication();
+app.UseMiddleware<SessionRevocationMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
 

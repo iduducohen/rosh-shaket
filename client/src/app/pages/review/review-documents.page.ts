@@ -2100,7 +2100,6 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
   <h1 style="margin:0 0 6px">רשימת מסמכים לבדיקת העסקה</h1>
   <p style="color:#5E6F73;margin:0 0 20px">להשלים מול המעסיק / קופת הפנסיה. הערכה בלבד — לא ייעוץ משפטי.${this.store.hasAnyWaiver() ? ' חלק מהמסמכים סומנו כלא הושגו.' : ''}</p>
   ${blocks}
-  <script>window.onload=function(){window.print()}</script>
 </body></html>`;
 
     const w = window.open('', '_blank', 'noopener,noreferrer,width=800,height=900');
@@ -2108,6 +2107,10 @@ export class ReviewDocumentsPage implements OnInit, OnDestroy {
     w.document.open();
     w.document.write(html);
     w.document.close();
+    // Called from this page rather than an inline script, so the content-security policy can stay strict.
+    const print = () => { w.focus(); w.print(); };
+    if (w.document.readyState === 'complete') print();
+    else w.addEventListener('load', print, { once: true });
   }
 
   private buildShareText(onlyYear?: number): string {

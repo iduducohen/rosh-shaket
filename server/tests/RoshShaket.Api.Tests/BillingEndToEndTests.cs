@@ -21,7 +21,7 @@ namespace RoshShaket.Api.Tests;
 /// Runs the real API in memory — routing, auth, rate limits, error mapping and billing rules —
 /// with only the outside world replaced: Claude, Postgres, Mongo, Redis and email.
 /// </summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public class ApiFactory : WebApplicationFactory<Program>
 {
     public MemoryBilling Billing { get; } = new();
     public FakeVerifier Verifier { get; } = new();

@@ -2,6 +2,9 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <!-- Keep this policy identical to the Content-Security-Policy header in vercel.json (repo root and client/). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' https://accounts.google.com https://appleid.cdn-apple.com https://va.vercel-scripts.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: http://127.0.0.1:5080 http://localhost:5080 http://10.0.2.2:5080 https://rosh-shaket-production.up.railway.app https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://login.live.com https://fonts.googleapis.com https://fonts.gstatic.com https://va.vercel-scripts.com https://vitals.vercel-insights.com https://unpkg.com; frame-src 'self' https://accounts.google.com https://appleid.apple.com https://appleid.cdn-apple.com https://login.microsoftonline.com https://login.live.com; worker-src 'self' blob: https://unpkg.com; child-src 'self' blob: https://unpkg.com; form-action 'self' https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com; manifest-src 'self'" />
   <title>יוצאים בראש שקט | הערכת זכויות בסיום עבודה</title>
   <base href="/" />
   <meta name="viewport" content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -43,8 +46,7 @@
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap"></noscript>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
   <style>
     html, body { margin: 0; background: #F6F4EF; }
     .boot {
@@ -65,21 +67,7 @@
   <noscript>
     <style>.boot { display: none; } .boot-seo { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; }</style>
   </noscript>
-  <script>
-    (function () {
-      var origin = location.origin;
-      var url = origin + '/';
-      var image = origin + '/assets/og-cover.png';
-      var canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.href = url;
-      var ogUrl = document.querySelector('meta[property="og:url"]');
-      if (ogUrl) ogUrl.content = url;
-      var ogImage = document.querySelector('meta[property="og:image"]');
-      if (ogImage) ogImage.content = image;
-      var twImage = document.querySelector('meta[name="twitter:image"]');
-      if (twImage) twImage.content = image;
-    })();
-  </script>
+  <script src="boot-meta.js"></script>
 </head>
 <body>
   <app-root>

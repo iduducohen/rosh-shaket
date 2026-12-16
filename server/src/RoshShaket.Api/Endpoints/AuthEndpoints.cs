@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using RoshShaket.Api.Security;
 using RoshShaket.Application.Auth;
 
 namespace RoshShaket.Api.Endpoints;
@@ -43,21 +44,17 @@ public static class AuthEndpoints
                 SignIn(await handler.VerifyAsync(req.Email, req.Code, ct), AuthProvider.Email))
             .RequireRateLimiting(RateLimitPolicy);
 
-        group.MapPost("/refresh", async Task<Results<SignInHttpResult, UnauthorizedHttpResult>> (
+        group.MapPost("/refresh", (
                 RefreshRequest req,
+                HttpContext http,
                 IOptionsMonitor<BearerTokenOptions> options,
                 IRefreshTokenDenylist denylist,
+                IOptions<SessionSecurityOptions> session,
+                ILoggerFactory logFactory,
                 CancellationToken ct) =>
-            {
-                if (string.IsNullOrWhiteSpace(req.RefreshToken) || await denylist.IsRevokedAsync(req.RefreshToken, ct))
-                    return TypedResults.Unauthorized();
-
-                var protector = options.Get(BearerTokenDefaults.AuthenticationScheme).RefreshTokenProtector;
-                var ticket = protector.Unprotect(req.RefreshToken);
-                if (ticket?.Properties.ExpiresUtc is not { } expires || DateTimeOffset.UtcNow >= expires)
-                    return TypedResults.Unauthorized();
-                return TypedResults.SignIn(ticket.Principal, authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
-            })
+            RefreshTokenRotation.Refresh(
+                req.RefreshToken, http, options, denylist, session.Value,
+                logFactory.CreateLogger("Auth"), ct))
             .RequireRateLimiting(RateLimitPolicy);
 
         // Allow anonymous so an expired access token can still revoke the refresh token.
@@ -65,22 +62,13 @@ public static class AuthEndpoints
                 LogoutRequest? req,
                 IOptionsMonitor<BearerTokenOptions> options,
                 IRefreshTokenDenylist denylist,
+                IOptions<SessionSecurityOptions> session,
                 ILoggerFactory logFactory,
                 CancellationToken ct) =>
             {
-                var refresh = req?.RefreshToken;
-                if (!string.IsNullOrWhiteSpace(refresh))
-                {
-                    var protector = options.Get(BearerTokenDefaults.AuthenticationScheme).RefreshTokenProtector;
-                    var ticket = protector.Unprotect(refresh);
-                    var ttl = ticket?.Properties.ExpiresUtc is { } expires
-                        ? expires - DateTimeOffset.UtcNow
-                        : TimeSpan.FromDays(30);
-                    if (ttl > TimeSpan.Zero)
-                        await denylist.RevokeAsync(refresh, ttl, ct);
-                }
-
-                logFactory.CreateLogger("Auth").LogInformation("auth_logout");
+                await RefreshTokenRotation.Logout(
+                    req?.RefreshToken, options, denylist, session.Value,
+                    logFactory.CreateLogger("Auth"), ct);
                 return TypedResults.NoContent();
             })
             .RequireRateLimiting(RateLimitPolicy);
@@ -123,17 +111,6 @@ public static class AuthEndpoints
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? throw new AuthenticationFailedException("נדרשת התחברות."));
 
-    private static SignInHttpResult SignIn(AppUser user, AuthProvider provider)
-    {
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new("provider", provider.ToString())
-        };
-        if (user.Email is not null) claims.Add(new Claim(ClaimTypes.Email, user.Email));
-        if (user.Name is not null) claims.Add(new Claim(ClaimTypes.Name, user.Name));
-
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, BearerTokenDefaults.AuthenticationScheme));
-        return TypedResults.SignIn(principal, authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
-    }
+    private static SignInHttpResult SignIn(AppUser user, AuthProvider provider) =>
+        TypedResults.SignIn(SessionPrincipal.ForSignIn(user, provider), authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
 }

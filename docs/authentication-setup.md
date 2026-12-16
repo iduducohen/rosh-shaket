@@ -1,12 +1,37 @@
 # Authentication setup (Rosh Shaket)
 
-This project already implements a **single User** with multiple identity rows (`users` + `user_identities`), passwordless **Email OTP**, and **Google / Apple / Microsoft** as external identity providers. Sessions are ASP.NET **BearerToken** (access ~1h, refresh ~30d) stored in the browser as `localStorage` key `rs-auth`.
+This project already implements a **single User** with multiple identity rows (`users` + `user_identities`), passwordless **Email OTP**, and **Google / Apple / Microsoft** as external identity providers. Sessions are ASP.NET **BearerToken** (access 15 minutes, refresh 30 days) stored in the browser as `localStorage` key `rs-auth`. Each refresh replaces the refresh token. Presenting a replaced token again after a short grace window (another tab may retry immediately; default 60 seconds) revokes the whole session. Logout revokes the session immediately, including an access token that has not expired yet.
 
 There is **no** Node-generated `SESSION_SECRET`. ASP.NET **Data Protection** encrypts bearer/refresh ticket payloads. Keys are stored in **Postgres** so Railway container replacements do not log everyone out.
 
 ## Why Bearer + localStorage (not HttpOnly cookies)
 
-The client is an Angular/Ionic SPA plus Capacitor native apps that call the API on another origin (Railway). Cross-origin HttpOnly cookies need a strict CSRF strategy and are awkward for native WebViews. The API validates provider ID tokens / OTP server-side and never trusts client-supplied user ids for authorization.
+The client is an Angular/Ionic SPA plus Capacitor native apps that call the API on another origin (Railway, or `http://127.0.0.1:5080` locally). Cross-origin HttpOnly cookies need `SameSite=None` plus a CSRF strategy, and WebViews (especially iOS) often drop third-party cookies. The API validates provider ID tokens / OTP server-side and never trusts client-supplied user ids for authorization.
+
+What that leaves open: a script injected into the page can read `localStorage`. The mitigations in this repo are a short access token, refresh-token rotation with reuse detection, and a Content-Security-Policy on the SPA (`client/src/index.html` and the Vercel `headers`). Moving the refresh token to an httpOnly cookie would be a separate change and would have to cover the native apps as well as the browser.
+
+## Reverse proxy and rate limits
+
+Rate limits partition on `Connection.RemoteIpAddress` after `UseForwardedHeaders`. By default only loopback proxies are trusted (`127.0.0.0/8` and `::1`), which is what local dev and the in-memory tests use. A direct client cannot supply `X-Forwarded-For` and land in a different bucket.
+
+In production the platform proxy is not loopback, so set the proxies you actually terminate TLS on:
+
+| Variable | Example |
+|----------|---------|
+| `ForwardedHeaders__KnownProxies__0` | a single proxy IP |
+| `ForwardedHeaders__KnownNetworks__0` | `10.0.0.0/8` (CIDR) |
+| `ForwardedHeaders__ForwardLimit` | `1` (default). Raise it only when more than one trusted proxy appends the header. |
+| `ForwardedHeaders__TrustLoopback` | `true` (default). Set `false` to ignore forwarded headers from loopback too. |
+
+On Railway the edge is the only path to the container. A private range that matches that hop (often `10.0.0.0/8`) is the usual value. Do not set `0.0.0.0/0`. If this is left empty in Production, startup logs a warning and every visitor shares the proxy's rate-limit bucket, including `POST /api/auth/email/start`.
+
+Optional session overrides (defaults are already applied):
+
+| Variable | Default |
+|----------|---------|
+| `Authentication__Session__AccessTokenMinutes` | `15` (clamped to 5–60) |
+| `Authentication__Session__RefreshTokenDays` | `30` (clamped to 1–30) |
+| `Authentication__Session__RefreshReuseGraceSeconds` | `60` (clamped to 0–300) |
 
 ---
 
@@ -148,8 +173,8 @@ Compass uses the **public** Mongo URL + password from the Mongo service. The API
 | POST | `/api/auth/external` | Public | Google / Apple / Microsoft |
 | POST | `/api/auth/email/start` | Public | Send OTP (204, no enumeration) |
 | POST | `/api/auth/email/verify` | Public | Verify OTP → session |
-| POST | `/api/auth/refresh` | Public | Rejects denylisted refresh |
-| POST | `/api/auth/logout` | Public | Revoke refresh token |
+| POST | `/api/auth/refresh` | Public | Rotates the refresh token. Reuse after the grace window revokes the session. |
+| POST | `/api/auth/logout` | Public | Revoke refresh token and the whole session |
 | GET | `/api/auth/me` | Bearer | Current user |
 | GET | `/api/auth/identities` | Bearer | Linked providers |
 | POST | `/api/auth/link` | Bearer | Link provider |
@@ -291,10 +316,13 @@ blocks on design. New kinds: add a factory in `EmailContent` (kind name + variab
 ## Security notes
 
 - Raw OTP never stored; HMAC hash in Redis.
-- Refresh logout denylists SHA-256(refreshToken).
+- Refresh logout denylists SHA-256(refreshToken) and revokes the session id, so the access token stops working immediately.
+- Refresh rotates: the old token is remembered, and reuse after the grace window revokes that session id.
 - OAuth: RS256 JWKS (issuer, audience, expiry, signature).
 - Data Protection keys in Postgres survive deploys.
 - `/email/start` returns 204 (no account enumeration).
+- SPA responses send Content-Security-Policy (no `unsafe-inline` scripts), `nosniff`, `X-Frame-Options: DENY`, and a referrer policy. `frame-ancestors` is not in the meta tag (browsers ignore it there and log an error); clickjacking protection for the hosted site is `X-Frame-Options: DENY` plus the API's `frame-ancestors 'none'` header. The API sends `default-src 'none'` on its own responses.
+- Forwarded client IPs are accepted only from loopback and configured proxies.
 
 ---
 
