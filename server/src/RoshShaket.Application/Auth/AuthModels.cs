@@ -68,9 +68,36 @@ public interface IEmailSender
     Task SendLoginCodeAsync(string email, string code, CancellationToken ct);
 }
 
-/// <summary>Revokes refresh tokens until their natural expiry (SHA-256 of the token string as the key).</summary>
+/// <summary>A refresh token that was already exchanged for a new pair. The successor itself is not stored here.</summary>
+public sealed class RefreshUse
+{
+    public string? SessionId { get; set; }
+    public DateTimeOffset RotatedAt { get; set; }
+}
+
+/// <summary>
+/// The token pair issued when a refresh token was rotated. Kept only for the short reuse-grace window
+/// so a second tab that presents the same token receives the same successor instead of being signed out.
+/// </summary>
+public sealed class RefreshReplay
+{
+    public string AccessToken { get; set; } = "";
+    public string RefreshToken { get; set; } = "";
+    public long ExpiresIn { get; set; }
+}
+
+/// <summary>Revokes refresh tokens and whole sessions until their natural expiry (SHA-256 of the token string as the key).</summary>
 public interface IRefreshTokenDenylist
 {
     Task RevokeAsync(string refreshToken, TimeSpan ttl, CancellationToken ct);
     Task<bool> IsRevokedAsync(string refreshToken, CancellationToken ct);
+
+    Task RememberUseAsync(string refreshToken, RefreshUse use, TimeSpan ttl, CancellationToken ct);
+    Task<RefreshUse?> GetUseAsync(string refreshToken, CancellationToken ct);
+
+    Task RememberReplayAsync(string refreshToken, RefreshReplay replay, TimeSpan ttl, CancellationToken ct);
+    Task<RefreshReplay?> GetReplayAsync(string refreshToken, CancellationToken ct);
+
+    Task RevokeSessionAsync(string sessionId, TimeSpan ttl, CancellationToken ct);
+    Task<bool> IsSessionRevokedAsync(string sessionId, CancellationToken ct);
 }

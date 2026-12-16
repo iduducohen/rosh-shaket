@@ -86,6 +86,34 @@ describe('AuthService session restore', () => {
     expect(localStorage.getItem('rs-auth')).not.toBeNull();
   });
 
+  it('uses the newer pair another tab stored instead of sending a stale refresh token', async () => {
+    const auth = setup(Date.now() - 1000);
+    localStorage.setItem('rs-auth', JSON.stringify({
+      accessToken: 'fresh', refreshToken: 'fresh-r', expiresAt: Date.now() + 60_000
+    }));
+
+    const refreshed = auth.refresh();
+    http.expectNone(`${environment.apiBaseUrl}/api/auth/refresh`);
+    expect(await refreshed).toBeTrue();
+    expect(auth.accessToken).toBe('fresh');
+    expect(auth.hasSession()).toBeTrue();
+  });
+
+  it('keeps the pair another tab stored while this refresh was in flight', async () => {
+    const auth = setup(Date.now() - 1000);
+    const refreshed = auth.refresh();
+    const req = http.expectOne(`${environment.apiBaseUrl}/api/auth/refresh`);
+    expect(req.request.body).toEqual({ refreshToken: 'r' });
+    localStorage.setItem('rs-auth', JSON.stringify({
+      accessToken: 'fresh', refreshToken: 'fresh-r', expiresAt: Date.now() + 60_000
+    }));
+    req.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(await refreshed).toBeTrue();
+    expect(auth.accessToken).toBe('fresh');
+    expect(localStorage.getItem('rs-auth')).toContain('fresh-r');
+  });
+
   it('ends the sign-in only when the server refuses the refresh token', async () => {
     const auth = setup(Date.now() - 1000);
 

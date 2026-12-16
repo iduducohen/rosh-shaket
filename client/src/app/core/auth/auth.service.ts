@@ -10,7 +10,12 @@ const GUEST_KEY = 'rs-guest';
 
 interface StoredTokens { accessToken: string; refreshToken: string; expiresAt: number; }
 
-/** Session state and the API calls behind it. Pages never touch tokens directly. */
+/**
+ * Session state and the API calls behind it. Pages never touch tokens directly.
+ * Tokens stay in localStorage: the API is on another origin, and the iOS/Android apps share these calls,
+ * so an httpOnly cookie would not be sent. The refresh token rotates on each use; a second tab reads the
+ * new pair from this same key instead of presenting the token the server has already replaced.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
@@ -62,6 +67,7 @@ export class AuthService {
   }
 
   async signOut(): Promise<void> {
+    this.syncFromStorage();
     const refreshToken = this.tokens?.refreshToken ?? null;
     try {
       if (refreshToken || this.tokens?.accessToken) {
@@ -85,23 +91,49 @@ export class AuthService {
     return this.refreshPromise;
   }
 
-  private async doRefresh(): Promise<boolean> {
-    if (!this.tokens?.refreshToken) {
+  private async doRefresh(attempt = 0): Promise<boolean> {
+    const before = this.tokens?.refreshToken ?? null;
+    this.syncFromStorage();
+    const current = this.tokens;
+    if (!current?.refreshToken) {
       this.clearLocalSession();
       return false;
     }
+    // Another tab already rotated and stored a still-valid access token. Using the old refresh token
+    // after the grace window would look like theft and sign both tabs out.
+    if (before !== null && current.refreshToken !== before && current.expiresAt > Date.now()) {
+      this.hasSession.set(true);
+      return true;
+    }
+    const attempted = current.refreshToken;
     try {
-      const res = await firstValueFrom(this.http.post<TokenResponse>(`${this.base}/refresh`, { refreshToken: this.tokens.refreshToken }));
+      const res = await firstValueFrom(this.http.post<TokenResponse>(`${this.base}/refresh`, { refreshToken: attempted }));
       this.store(res);
       return true;
     } catch (err) {
       // Only a refusal ends the session. A server that is down, slow or unreachable says nothing about the token,
       // and must not sign the person out: the tokens stay and the next try, when the server answers, restores them.
       if (err instanceof HttpErrorResponse && (err.status === 400 || err.status === 401 || err.status === 403)) {
+        const latest = read<StoredTokens>(TOKENS_KEY);
+        if (attempt < 1 && latest?.refreshToken && latest.refreshToken !== attempted) {
+          this.tokens = latest;
+          this.hasSession.set(latest.expiresAt > Date.now());
+          if (latest.expiresAt > Date.now()) return true;
+          return this.doRefresh(attempt + 1);
+        }
         this.clearLocalSession();
       }
       return false;
     }
+  }
+
+  /** Picks up a refresh that another tab of this browser already finished. */
+  private syncFromStorage(): void {
+    const latest = read<StoredTokens>(TOKENS_KEY);
+    if (!latest?.accessToken || !latest.refreshToken) return;
+    if (latest.accessToken === this.tokens?.accessToken && latest.refreshToken === this.tokens?.refreshToken) return;
+    this.tokens = latest;
+    this.hasSession.set(latest.expiresAt > Date.now());
   }
 
   private async acceptTokens(res: TokenResponse): Promise<void> {

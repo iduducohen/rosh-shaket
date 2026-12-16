@@ -34,7 +34,8 @@
               "src/favicon.svg",
               "src/favicon-32.png",
               "src/apple-touch-icon.png",
-              "src/manifest.webmanifest"
+              "src/manifest.webmanifest",
+              "src/boot-meta.js"
             ],
             "styles": [
               "src/global.scss",
@@ -43,6 +44,14 @@
           },
           "configurations": {
             "production": {
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              },
               "budgets": [
                 {
                   "type": "initial",

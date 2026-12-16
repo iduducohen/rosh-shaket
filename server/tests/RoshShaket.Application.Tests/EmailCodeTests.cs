@@ -154,6 +154,39 @@ public class RefreshTokenDenylistTests
         Assert.True(await denylist.IsRevokedAsync("refresh-abc", default));
         Assert.False(await denylist.IsRevokedAsync("other", default));
     }
+
+    [Fact]
+    public async Task Rotation_remembers_use_and_a_short_replay_separately_from_logout()
+    {
+        var denylist = new RefreshTokenDenylist(new MemoryCache());
+        var use = new RefreshUse { SessionId = "abc123", RotatedAt = DateTimeOffset.Parse("2026-12-16T12:00:00Z") };
+        await denylist.RememberUseAsync("old-token", use, TimeSpan.FromDays(1), default);
+        var stored = await denylist.GetUseAsync("old-token", default);
+        Assert.NotNull(stored);
+        Assert.Equal("abc123", stored!.SessionId);
+        Assert.False(await denylist.IsRevokedAsync("old-token", default));
+
+        await denylist.RememberReplayAsync("old-token", new RefreshReplay
+        {
+            AccessToken = "access",
+            RefreshToken = "next",
+            ExpiresIn = 900
+        }, TimeSpan.FromSeconds(60), default);
+        var replay = await denylist.GetReplayAsync("old-token", default);
+        Assert.Equal("next", replay!.RefreshToken);
+        Assert.Null(await denylist.GetReplayAsync("other-token", default));
+    }
+
+    [Fact]
+    public async Task Session_revoke_ignores_ids_that_were_not_issued_here()
+    {
+        var denylist = new RefreshTokenDenylist(new MemoryCache());
+        Assert.False(await denylist.IsSessionRevokedAsync("abc123", default));
+        await denylist.RevokeSessionAsync("abc123", TimeSpan.FromHours(1), default);
+        Assert.True(await denylist.IsSessionRevokedAsync("abc123", default));
+        await denylist.RevokeSessionAsync("../refresh-deny:x", TimeSpan.FromHours(1), default);
+        Assert.False(await denylist.IsSessionRevokedAsync("../refresh-deny:x", default));
+    }
 }
 
 public class AccountLinkingHandlerTests
