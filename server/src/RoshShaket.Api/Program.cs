@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.DataProtection;
@@ -7,11 +8,13 @@ using RoshShaket.Api.Catalog;
 using RoshShaket.Api.Composition;
 using RoshShaket.Api.Endpoints;
 using RoshShaket.Api.Errors;
+using RoshShaket.Api.Json;
 using RoshShaket.Api.Security;
 using RoshShaket.Application.Abstractions;
 using RoshShaket.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 
 // Configure simple, structured console logging. Uses built-in providers only so restore doesn't add packages.
 builder.Logging.ClearProviders();
@@ -21,7 +24,19 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
 
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    // A fresh resolver: the web defaults share one resolver, and it freezes once any host has used it.
+    // Missing required members then throw while the body is read, before the handler runs.
+    o.SerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
+    {
+        Modifiers = { RequiredJsonMembers.Apply }
+    };
+});
+// Binding failures (empty body, invalid JSON, wrong content type) throw, so the exception
+// handler can answer with the same ProblemDetails shape as the rest of the API.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddHealthChecks();
@@ -65,17 +80,15 @@ else
     Console.WriteLine($"DataProtection: WARNING — no ConnectionStrings:Postgres; keys at {dir} (ephemeral on Railway).");
 }
 
-builder.Services.AddCors(o => o.AddPolicy("app", p =>
-{
-    var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
-    var exactOrigins = origins.Where(o => !o.Contains("*")).ToArray();
-    p.WithOrigins(exactOrigins).AllowAnyHeader().AllowAnyMethod();
-    // Allow any vercel.app subdomain for preview deployments
-    p.SetIsOriginAllowed(origin =>
-        exactOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) ||
-        (Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
-         uri.Host.EndsWith(".vercel.app", StringComparison.OrdinalIgnoreCase)));
-}));
+var cors = new CorsSettings();
+builder.Configuration.GetSection(CorsSettings.Section).Bind(cors);
+var wildcardOrigins = cors.Origins.Where(o => o.Contains('*')).ToArray();
+if (wildcardOrigins.Length > 0)
+    Console.WriteLine($"CORS: ignoring wildcard Cors:Origins entries ({string.Join(", ", wildcardOrigins)}). Use Cors:OriginPatterns for this project's preview hosts.");
+builder.Services.AddCors(o => o.AddPolicy("app", p => p
+    .SetIsOriginAllowed(origin => CorsOriginPolicy.IsAllowed(origin, cors.Origins, cors.OriginPatterns))
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
 
 // Loopback is trusted so local dev and tests see X-Forwarded-For. Any other proxy must be configured.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -130,8 +143,13 @@ app.UseMiddleware<SessionRevocationMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-app.UseSwagger();
-app.UseSwaggerUI();
+// Off in Production unless Swagger:Enabled is set. On in Development when the key is absent.
+var swaggerEnabled = builder.Configuration.GetValue<bool?>("Swagger:Enabled") ?? app.Environment.IsDevelopment();
+if (swaggerEnabled)
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 app.MapHealthChecks("/health");
 app.MapCalculationEndpoints();
