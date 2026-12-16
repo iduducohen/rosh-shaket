@@ -10,6 +10,8 @@
 h1, h2, .serif { font-family: var(--rs-serif); font-weight: 700; line-height: 1.2; }
 h1 { font-size: 32px; margin: 8px 0 10px; }
 h2 { font-size: 26px; margin: 4px 0 10px; }
+/* Page title that used to be an h2, kept at that size so the hierarchy can be an h1. */
+h1.page-title { font-size: 26px; margin: 4px 0 10px; }
 .muted { color: var(--ion-color-medium); }
 .small { font-size: 14px; }
 .page { max-width: 520px; margin: 0 auto; }
@@ -21,7 +23,7 @@ h2 { font-size: 26px; margin: 4px 0 10px; }
   .page { max-width: 1120px; padding: 40px 32px 64px; }
   .page.narrow { max-width: 760px; }
   h1 { font-size: 46px; }
-  h2 { font-size: 34px; }
+  h2, h1.page-title { font-size: 34px; }
   .lead { font-size: 19px; max-width: 60ch; }
   .desk-2col { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 56px; align-items: start; }
   .desk-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; align-items: stretch; }
@@ -53,6 +55,21 @@ h2 { font-size: 26px; margin: 4px 0 10px; }
 .filled ion-input, .filled ion-select { --background: transparent; }
 .filled-label::after { content: " · מהתלוש"; font-size: 12px; color: var(--ion-color-primary); font-weight: 650; opacity: .9; }
 .from-slip { color: var(--ion-color-primary); font-weight: 650; font-size: 12px; opacity: .9; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--ion-color-primary);
+  outline-offset: 2px;
+}
+ion-input, ion-textarea {
+  --placeholder-color: var(--ion-color-medium);
+  --placeholder-opacity: 1;
+  --highlight-color-invalid: var(--ion-color-danger);
+}
+input::placeholder, textarea::placeholder { color: var(--ion-color-medium); opacity: 1; }
 
 .desk-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
 /* Back and continue: same size, font and shape (back is the outline version). */

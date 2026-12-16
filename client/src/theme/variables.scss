@@ -11,12 +11,20 @@
   --ion-toolbar-background: #F6F4EF;
   --ion-tab-bar-background: #FFFFFF;
 
-  --ion-color-primary: #0E7C6B;
-  --ion-color-primary-rgb: 14, 124, 107;
+  /* Dark enough for text on the paper, field and soft surfaces (WCAG AA), still the same teal. */
+  --ion-color-primary: #0C6B5C;
+  --ion-color-primary-rgb: 12, 107, 92;
   --ion-color-primary-contrast: #FFFFFF;
   --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #0C6D5E;
-  --ion-color-primary-tint: #26897A;
+  --ion-color-primary-shade: #0A5A4E;
+  --ion-color-primary-tint: #24796A;
+  /* Ionic's default danger red fails AA as 13px error text on the field surface. */
+  --ion-color-danger: #BE2E42;
+  --ion-color-danger-rgb: 190, 46, 66;
+  --ion-color-danger-contrast: #FFFFFF;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #A6283A;
+  --ion-color-danger-tint: #C54355;
 
   // ~6.4:1 on the paper background — secondary text stays readable at small sizes.
   --ion-color-medium: #4C5C60;

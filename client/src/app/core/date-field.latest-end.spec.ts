@@ -1,4 +1,4 @@
-import { earliestEndDate, latestEndDate, latestStartDate } from './date-field.component';
+import { earliestEndDate, formatTypedDate, latestEndDate, latestStartDate, parseTypedDate } from './date-field.component';
 
 describe('employment length rules', () => {
   it('the end date is at least 3 months after the start', () => {
@@ -10,6 +10,22 @@ describe('employment length rules', () => {
   it('the latest start leaves 3 months before the latest allowed end', () => {
     // Latest end is 3 Nov 2026, so a start after 3 Aug 2026 could never reach 3 months.
     expect(latestStartDate(new Date(2026, 9, 3))).toBe('2026-08-03');
+  });
+});
+
+describe('parseTypedDate', () => {
+  it('accepts the shapes a person or a form tool would enter', () => {
+    expect(parseTypedDate('01/03/2020')).toBe('2020-03-01');
+    expect(parseTypedDate('1.3.2020')).toBe('2020-03-01');
+    expect(parseTypedDate('01032020')).toBe('2020-03-01');
+    expect(parseTypedDate('2020-03-01')).toBe('2020-03-01');
+    expect(formatTypedDate('2020-03-01')).toBe('01/03/2020');
+  });
+
+  it('rejects a half-typed or impossible day, and treats a blank as cleared', () => {
+    expect(parseTypedDate('')).toBe('');
+    expect(parseTypedDate('01/03')).toBeNull();
+    expect(parseTypedDate('31/02/2020')).toBeNull();
   });
 });
 

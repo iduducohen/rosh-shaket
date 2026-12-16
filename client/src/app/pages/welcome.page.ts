@@ -96,7 +96,7 @@ import { SiteFooterComponent } from '../core/site-footer.component';
               </ion-button>
             </div>
           }
-          <input #fileInput hidden type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple (change)="onFiles($event)">
+          <input #fileInput hidden type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple aria-label="תלוש שכר" (change)="onFiles($event)">
           @if (!busy() && status()) {
             <div class="status" [class.ok]="verdict() === 'ok'" [class.bad]="verdict() === 'bad'" aria-live="polite">
               @if (verdict() === 'ok') { <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon> }

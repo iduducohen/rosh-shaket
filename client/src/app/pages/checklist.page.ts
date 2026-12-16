@@ -73,7 +73,7 @@ import { SiteFooterComponent } from '../core/site-footer.component';
               <ion-list-header><ion-label><b>{{ g.name }}</b></ion-label></ion-list-header>
               @for (i of g.items; track i.key) {
                 <ion-item>
-                  <ion-checkbox slot="start" [checked]="checked()[i.key]" (ionChange)="toggle(i.key, $any($event).detail.checked)"></ion-checkbox>
+                  <ion-checkbox slot="start" [checked]="checked()[i.key]" [attr.aria-label]="i.text" (ionChange)="toggle(i.key, $any($event).detail.checked)"></ion-checkbox>
                   <ion-label class="ion-text-wrap" [class.done]="checked()[i.key]">
                     {{ i.text }}
                     @if (sourceUrl(i.sourceKey); as url) {
