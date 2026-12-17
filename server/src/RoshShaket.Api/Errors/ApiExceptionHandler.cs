@@ -26,7 +26,10 @@ internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetails,
             SignInRequiredException s => (StatusCodes.Status401Unauthorized, s.Message, (IReadOnlyDictionary<string, string>?)null),
             PaymentsUnavailableException pu => (StatusCodes.Status503ServiceUnavailable, pu.Message, (IReadOnlyDictionary<string, string>?)null),
             ConcurrencyConflictException => (StatusCodes.Status409Conflict, "המצב עודכן במכשיר אחר. רעננו והמשיכו.", (IReadOnlyDictionary<string, string>?)null),
-            BadHttpRequestException => (StatusCodes.Status400BadRequest, "בקשה לא תקינה", (IReadOnlyDictionary<string, string>?)null),
+            BadHttpRequestException bad => (
+                bad.StatusCode is >= 400 and < 500 ? bad.StatusCode : StatusCodes.Status400BadRequest,
+                bad.StatusCode == StatusCodes.Status415UnsupportedMediaType ? "סוג התוכן לא נתמך" : "בקשה לא תקינה",
+                (IReadOnlyDictionary<string, string>?)null),
             _ => (StatusCodes.Status500InternalServerError, "שגיאה בשרת", (IReadOnlyDictionary<string, string>?)null)
         };
 

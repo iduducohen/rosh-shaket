@@ -21,6 +21,9 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, IHostEnviron
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
             headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
             headers["X-Permitted-Cross-Domain-Policies"] = "none";
+            // The browser app is on another site, so the API must stay readable cross-origin.
+            headers["Cross-Origin-Resource-Policy"] = "cross-origin";
+            headers["X-XSS-Protection"] = "0";
             // Swagger UI is a same-origin HTML page with its own scripts. A locked CSP would blank it.
             if (!context.Request.Path.StartsWithSegments("/swagger"))
                 headers["Content-Security-Policy"] = ApiContentSecurityPolicy;

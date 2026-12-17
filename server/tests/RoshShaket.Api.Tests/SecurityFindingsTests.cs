@@ -132,7 +132,13 @@ public sealed class ClientIpRateLimitTests(ApiFactory factory) : IClassFixture<A
         var res = await factory.CreateClient().GetAsync("/health");
         res.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
         res.Headers.GetValues("X-Frame-Options").Should().Contain("DENY");
+        res.Headers.GetValues("Referrer-Policy").Should().Contain("strict-origin-when-cross-origin");
+        res.Headers.GetValues("Permissions-Policy").Single().Should().Contain("camera=()");
+        res.Headers.GetValues("X-Permitted-Cross-Domain-Policies").Should().Contain("none");
+        res.Headers.GetValues("Cross-Origin-Resource-Policy").Should().Contain("cross-origin");
+        res.Headers.GetValues("X-XSS-Protection").Should().Contain("0");
         res.Headers.GetValues("Content-Security-Policy").Single().Should().Contain("default-src 'none'");
+        res.Headers.Contains("Server").Should().BeFalse();
         res.Headers.Contains("Strict-Transport-Security").Should().BeFalse();
     }
 

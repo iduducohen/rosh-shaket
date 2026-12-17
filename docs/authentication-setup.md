@@ -191,7 +191,7 @@ There is **no** server redirect like `/auth/google/callback`. Web OAuth uses pop
 | Frontend (`npm start`) | http://localhost:5051 |
 | Backend API | http://localhost:5080 |
 | Health | http://localhost:5080/health |
-| Swagger | http://localhost:5080/swagger |
+| Swagger | http://localhost:5080/swagger (Development only) |
 
 `Authentication:RedirectOrigin=http://localhost:5051` → Apple/Microsoft `redirectUri` = `http://localhost:5051/login`.
 
@@ -206,7 +206,7 @@ Google web uses GIS popup code exchange with `redirect_uri=postmessage`.
 | API (Railway) | https://rosh-shaket-production.up.railway.app |
 | Frontend | Your Vercel (or other) deployment origin |
 
-Set `Cors__Origins__0` to the production frontend. `*.vercel.app` previews are already allowed in code.
+Allowed browser origins are `Cors:Origins` (exact) and `Cors:OriginPatterns` (this project's Vercel previews). A `*` in a pattern matches one or more characters other than `.`, so `https://*.vercel.app` is not allowed and is ignored if it is left in `Cors:Origins`. The defaults already include the production Vercel app, local dev, the iOS (`capacitor://localhost`) and Android (`https://localhost`) webviews, branch previews such as `https://rosh-shaket-git-<branch>-katani.vercel.app`, and deployment URLs such as `https://rosh-shaket-<id>-katani.vercel.app`. Add a custom domain with the next free index, for example `Cors__Origins__7=https://your.domain`.
 
 ---
 
@@ -229,7 +229,9 @@ Set `Cors__Origins__0` to the production frontend. `*.vercel.app` previews are a
 | `Authentication__Smtp__User` / `Password` / `From` | As needed | SMTP |
 | `ConnectionStrings__Postgres` | **Yes** | Users + **Data Protection keys** |
 | `ConnectionStrings__Redis` | Strongly recommended | OTP + refresh denylist |
-| `Cors__Origins__0` | Prod yes | Exact frontend origin |
+| `Cors__Origins__N` | When adding a domain | Exact origin. Defaults already list production Vercel, local dev, and the mobile webviews (indexes 0–6) |
+| `Cors__OriginPatterns__N` | Optional | Preview-host pattern. `*` does not match `.`. Defaults cover this project's `katani` Vercel previews |
+| `Swagger__Enabled` | Optional | `true` exposes Swagger outside Development. Unset: on in Development, off in Production |
 | `Reminders__Enabled` | Optional | `true` turns on reminder emails (off by default) |
 | `Reminders__PublicApiUrl` | With reminders | Public API address, e.g. `https://rosh-shaket-production.up.railway.app`. The "stop reminders" link in every email uses it |
 | `Reminders__AppUrl` | With reminders | The frontend origin for the button in the email. Empty = `Authentication__RedirectOrigin` |
